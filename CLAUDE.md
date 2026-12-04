@@ -91,8 +91,8 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 
 1. Foundation: repo, venv, tooling, CI. **Done.**
 2. Ingestion and retrieval, ported from the legacy code with tests.
-   **In progress:** models and chunker done; loader next, then embeddings,
-   NumPy reference search, ChromaDB store.
+   **In progress:** models, chunker, loader, embeddings done; in-memory
+   search next, then ChromaDB store, then a retriever that ties them together.
 3. Generation with Ollama.
 4. FastAPI service.
 5. Evaluation set: 30+ questions across several documents.
@@ -132,12 +132,22 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 Last updated: 2026-12-04.
 
 - Phase 1 complete; CI green.
-- Phase 2: `models.py` (Document, Chunk dataclasses) and
-  `ingestion/chunking.py` done with 9 tests; 10 tests pass in total.
-  Latest commit `2fe2af7`, pushed.
-- Sample data: `data/sample/nexora_leave_policy_v1.txt` (6 sections).
-- Next step: document loader (`ingestion/loader.py`) that reads each
-  document's identity from a neighbouring `.meta.json` file instead of
-  hardcoding it, plus tests.
-- Code style used so far: plain dataclasses, standard library only, clear
-  error messages naming the file and field at fault.
+- Phase 2 in progress. Done: `models.py` (Document, Chunk),
+  `ingestion/chunking.py`, `ingestion/loader.py` (`.meta.json` per document),
+  `retrieval/embeddings.py` (`Embedder`). 29 fast tests + 3 integration
+  tests pass. Latest commit `154233a`, pushed.
+- Installed versions (office PC): torch 2.15.0+cpu, sentence-transformers
+  6.3.0, transformers 5.26.0, numpy 2.5.5. Newer than legacy (ST 5.7);
+  the embedder was verified against these exact versions.
+- Sample data: `data/sample/nexora_leave_policy_v1.txt` + `.meta.json`.
+- Next step (Step 16, prepared and verified in Claude's sandbox): add
+  `SearchHit` to `models.py`, `retrieval/vector_store.py`
+  (`InMemoryVectorStore`, `check_vectors`, `check_top_k`), 17 fast tests,
+  and an integration test reproducing `evals/baseline_minilm_development.json`
+  (copied from legacy; scores matched within 0.001 with current versions).
+- Testing pattern: fake model objects for fast tests; `@pytest.mark.integration`
+  for anything needing a real model or service.
+- Claude drafts each step in a sandbox with the same library versions and
+  runs Ruff and pytest there before giving it to Tushar.
+- Code style: plain dataclasses, clear error messages naming the file,
+  field or position at fault.

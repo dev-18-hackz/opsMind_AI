@@ -3,6 +3,34 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-04 — Loader, ML dependencies and embeddings
+
+Done:
+
+- `src/opsmind/ingestion/loader.py`: loads `name.txt` with its
+  `name.meta.json` (required: `document_id`, `title`, `version`; other
+  values must be strings). Rejects missing metadata, blank fields and
+  duplicate ID+version. Added `nexora_leave_policy_v1.meta.json`. 12 tests.
+- Added dependencies `numpy>=2.0` and `sentence-transformers>=5.0`.
+  Installed on the office PC: torch 2.15.0+cpu, sentence-transformers 6.3.0,
+  transformers 5.26.0, numpy 2.5.5. CI installs CPU-only torch.
+- pytest now skips tests marked `integration` by default; run them with
+  `pytest -m integration`.
+- `src/opsmind/retrieval/embeddings.py`: `Embedder` with the pinned MiniLM
+  revision, CPU only, unit-length float32 vectors, rejects texts over the
+  256-token limit instead of truncating. 6 fast tests with a fake model,
+  3 integration tests with the real model.
+
+Verified:
+
+- `pytest`: 29 passed, 3 deselected. `pytest -m integration`: 3 passed in
+  22.7 s on the office PC (first run included the ~90 MB model download).
+- The sick-leave question ranks "5. Missing information" first; the
+  leave-days question ranks "2. Annual entitlement" first.
+- Commits `37a5199` (loader), `219d78b` (docs), `f1d395d` (dependencies, CI),
+  `154233a` (embedder), pushed.
+- Hugging Face symlink warning on Windows is harmless (cache uses copies).
+
 ## 2026-12-04 — Phase 2 started: document models and chunker
 
 Done:
