@@ -1,0 +1,23 @@
+SYNTHETIC TRAINING DOCUMENT — NOT A REAL COMPANY POLICY
+
+Company: Nexora Technologies (fictional)
+Document ID: NEX-HR-LEAVE-001
+Title: Annual Leave Policy
+Version: 1.0
+Effective date: 2026-01-01
+Owner: Human Resources
+
+1. Scope
+This policy applies to permanent full-time employees of fictional Nexora Technologies. Contractor leave arrangements are outside this policy's scope.
+
+2. Annual entitlement
+Eligible employees receive 20 days of annual leave per calendar year. Public holidays are separate from this allowance. Entitlement for employees joining during the year is prorated by completed calendar months of service in that year.
+
+3. Request and approval
+Employees must submit planned annual leave requests through the HR portal at least 5 working days before the first leave day. The reporting manager approves or rejects each request based on team coverage. Submitting a request does not mean it is approved.
+
+4. Carry-forward
+Employees may carry forward a maximum of 5 unused annual leave days into the next calendar year. Carried-forward days expire on 31 March of that next year. Any exception requires written approval from Human Resources.
+
+5. Missing information
+This document does not specify sick leave entitlement, parental leave entitlement, reimbursement limits, or the company's remote-work allowance. Those questions require other sources.
