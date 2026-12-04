@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "Tushar Mandal" }]
 dependencies = [
+    "chromadb>=1.5,<2",
     "numpy>=2.0",
     "sentence-transformers>=5.0",
 ]
