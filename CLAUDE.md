@@ -91,8 +91,9 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 
 1. Foundation: repo, venv, tooling, CI. **Done.**
 2. Ingestion and retrieval, ported from the legacy code with tests.
-   **In progress:** models, chunker, loader, embeddings done; in-memory
-   search next, then ChromaDB store, then a retriever that ties them together.
+   **In progress:** models, chunker, loader, embeddings, in-memory search
+   and ChromaDB store done. Remaining: settings (`config.py`), then a
+   retriever plus command-line tool to build the index and search it.
 3. Generation with Ollama.
 4. FastAPI service.
 5. Evaluation set: 30+ questions across several documents.
@@ -132,19 +133,20 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 Last updated: 2026-12-04.
 
 - Phase 1 complete; CI green.
-- Phase 2 in progress. Done: `models.py` (Document, Chunk),
+- Phase 2 in progress. Done: `models.py` (Document, Chunk, SearchHit),
   `ingestion/chunking.py`, `ingestion/loader.py` (`.meta.json` per document),
-  `retrieval/embeddings.py` (`Embedder`). 29 fast tests + 3 integration
-  tests pass. Latest commit `154233a`, pushed.
+  `retrieval/embeddings.py` (`Embedder`), `retrieval/vector_store.py`
+  (`InMemoryVectorStore`), `retrieval/chroma_store.py` (`ChromaVectorStore`).
+  59 fast tests + 5 integration tests pass. Latest commit `a7dc729`, pushed.
 - Installed versions (office PC): torch 2.15.0+cpu, sentence-transformers
-  6.3.0, transformers 5.26.0, numpy 2.5.5. Newer than legacy (ST 5.7);
-  the embedder was verified against these exact versions.
+  6.3.0, transformers 5.26.0, numpy 2.5.5, chromadb 1.5.9. The legacy
+  retrieval baseline is reproduced with these versions.
 - Sample data: `data/sample/nexora_leave_policy_v1.txt` + `.meta.json`.
-- Next step (Step 16, prepared and verified in Claude's sandbox): add
-  `SearchHit` to `models.py`, `retrieval/vector_store.py`
-  (`InMemoryVectorStore`, `check_vectors`, `check_top_k`), 17 fast tests,
-  and an integration test reproducing `evals/baseline_minilm_development.json`
-  (copied from legacy; scores matched within 0.001 with current versions).
+- Next step (Step 18, prepared and verified in Claude's sandbox):
+  `src/opsmind/config.py` with pydantic-settings (`OPSMIND_` env prefix,
+  `.env` file; documents_dir, index_dir, collection_name, top_k 1-20,
+  model_cache_dir), `.env.example`, 8 tests. Then Step 19: retriever and a
+  command-line tool (`opsmind index`, `opsmind search`).
 - Testing pattern: fake model objects for fast tests; `@pytest.mark.integration`
   for anything needing a real model or service.
 - Claude drafts each step in a sandbox with the same library versions and

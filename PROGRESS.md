@@ -3,6 +3,34 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-04 — Vector search: in-memory reference and ChromaDB
+
+Done:
+
+- Added `SearchHit` (chunk, score, rank) to `models.py`. Score is cosine
+  similarity, not a confidence.
+- `src/opsmind/retrieval/vector_store.py`: `InMemoryVectorStore` (exact
+  NumPy ranking, stable ties) plus shared checks `check_vectors` and
+  `check_top_k`. 17 fast tests.
+- Copied `evals/baseline_minilm_development.json` from legacy; an
+  integration test reproduces its four questions.
+- Added `chromadb>=1.5,<2` (1.5.9 installed, same as legacy).
+- `src/opsmind/retrieval/chroma_store.py`: `ChromaVectorStore`, persistent,
+  cosine space, telemetry off, no built-in embedding function. Records the
+  embedding model and revision in collection metadata and refuses to open
+  with a different model. Rejects duplicate IDs (ChromaDB itself silently
+  ignores IDs it already has, and errors on repeated IDs in one `get`).
+  12 fast tests incl. parity with the in-memory store on 60 random vectors,
+  plus 1 integration test on the real policy.
+
+Verified:
+
+- `pytest`: 59 passed, 5 deselected. `pytest -m integration`: 5 passed.
+- Legacy baseline reproduced on the office PC with current library versions:
+  same top-3 sections for all four questions, scores within 0.001.
+- Commits `10c4bbc` (in-memory search), `c720822` (docs), `a7dc729`
+  (ChromaDB store), pushed.
+
 ## 2026-12-04 — Loader, ML dependencies and embeddings
 
 Done:
