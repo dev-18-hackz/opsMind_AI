@@ -32,7 +32,8 @@ Verified:
 Pending:
 
 - Confirm the first CI run is green.
-- Record laptop RAM and GPU before choosing an Ollama model.
+- Record personal laptop RAM and GPU. Office PC recorded 2026-12-04:
+  i5-14400F, 16 GB RAM, GT 610 (unusable for Ollama), so CPU-only there.
 
 ## 2026-12-02 — Restart decision and tool setup
 

@@ -38,7 +38,19 @@ deployed. Documents are indexed for retrieval; no LLM is trained.
   (private). Commit identity is set per repository, not globally.
 - VS Code extensions: Python, Pylance, Ruff, GitHub Actions.
 - Network allows PyPI downloads without proxy settings.
-- Hardware (RAM, GPU): not yet recorded. Ask before choosing an Ollama model.
+- Office PC (`vizva-pc`): Intel i5-14400F (10 cores, 16 threads), 16 GB RAM
+  with about 10 GB already in use by other programs, NVIDIA GeForce GT 610
+  (2 GB, 2018 driver; too old for Ollama). Ollama runs CPU-only here, so
+  1.5B-3B models are the realistic choice; 7B-class models are likely too slow
+  and too tight on RAM. Measure speed before deciding.
+- Personal laptop: HP Omen 16 (1096tx), Intel Core i7-14650HX (user said
+  "i5"; the 14650HX is sold as an i7), 16 GB RAM, NVIDIA RTX 4060 Laptop GPU
+  (8 GB VRAM expected; confirm). Can run 7B-8B models fully on the GPU, so it
+  is the main machine for generation work and model comparisons.
+- Plan: the same GitHub repository is cloned on both machines. The model name
+  comes from settings (`.env`), so the office PC can use a small CPU model and
+  the laptop a larger GPU model without code changes. The laptop still needs
+  Git, Python 3.12, VS Code and Ollama installed (same steps as the office PC).
 
 ## Conventions
 
