@@ -9,7 +9,10 @@ description = "Retrieval-augmented assistant that answers questions from interna
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "Tushar Mandal" }]
-dependencies = []
+dependencies = [
+    "numpy>=2.0",
+    "sentence-transformers>=5.0",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -32,4 +35,7 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra -m 'not integration'"
+markers = [
+    "integration: needs a downloaded model or a running service; run with: pytest -m integration",
+]
