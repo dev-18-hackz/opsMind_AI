@@ -3,6 +3,31 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-04 — Ollama generator (end of day)
+
+Done:
+
+- Added `httpx>=0.27` and a pytest marker `ollama` (skipped by default;
+  run with `pytest -m ollama`).
+- `src/opsmind/generation/base.py`: `Message`, `Generation` (text, model,
+  token counts, seconds, hit_token_limit, settings), `Generator` protocol,
+  `GenerationError`.
+- `src/opsmind/generation/ollama.py`: `OllamaGenerator` using `/api/chat`
+  with explicit settings (temperature 0, seed 0, repeat_penalty 1.0 instead
+  of Ollama's 1.1 default, num_ctx 4096, num_predict). Refuses prompts that
+  may have been truncated; clear errors when Ollama is not running, the
+  model is missing, or the server fails.
+- `tests/test_ollama.py`: 11 fast tests with `httpx.MockTransport` standing
+  in for Ollama, plus 1 real-Ollama test.
+
+Verified on the office PC:
+
+- `pytest`: 86 passed, 9 deselected. `pytest -m ollama`: 1 passed (6.35 s,
+  qwen2.5:3b).
+- Commits `44d2bbb` (generator) and `ca955eb` (docs), pushed.
+
+Next session: on the personal laptop (see "Laptop setup" in CLAUDE.md).
+
 ## 2026-12-04 — Phase 3 started: Ollama installed and measured (office PC)
 
 Done:

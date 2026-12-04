@@ -91,9 +91,9 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 
 1. Foundation: repo, venv, tooling, CI. **Done.**
 2. Ingestion and retrieval, ported from the legacy code with tests. **Done.**
-3. Generation with Ollama. **Next:** install Ollama on the office PC,
-   measure a small model's speed, then a generator interface and a grounded
-   answer step with citations, compared against a no-LLM baseline.
+3. Generation with Ollama. **In progress:** Ollama installed and measured;
+   `OllamaGenerator` done. Next: grounded answer step with citations and
+   `opsmind ask`, compared against a no-LLM baseline.
 4. FastAPI service.
 5. Evaluation set: 30+ questions across several documents.
 6. Web UI.
@@ -152,20 +152,47 @@ Last updated: 2026-12-04.
   no account); models `qwen2.5:3b` (10.9 tok/s writing) and `qwen2.5:1.5b`
   (20.5 tok/s). Default for development: `qwen2.5:3b`. 3-second answers
   need the laptop GPU.
-- Next step (Step 21, prepared and verified in Claude's sandbox with a
-  simulated Ollama server): add `httpx`; `generation/base.py` (Message,
-  Generation, Generator protocol, GenerationError); `generation/ollama.py`
-  (`OllamaGenerator`: /api/chat, stream off, explicit temperature 0, seed 0,
-  repeat_penalty 1.0, num_ctx 4096, num_predict; refuses prompts that could
-  have been truncated; clear errors when Ollama is not running or the model
-  is missing); new pytest marker `ollama` (skipped by default);
-  `tests/test_ollama.py` with 13 fast tests and 1 real-Ollama test.
-- After that: grounded answer step (prompt with labelled passages, citation
-  parsing that accepts `[S1, S2]`, abstention), settings for model name and
-  Ollama URL, and `opsmind ask`. Compare against showing the top passage.
+- Done (Step 21): `generation/base.py` and `generation/ollama.py`
+  (`OllamaGenerator`, explicit decoding settings). 86 fast tests pass;
+  9 deselected (8 `integration`, 1 `ollama`). Latest commit `ca955eb`.
+- Pytest markers: `integration` (real embedding model) and `ollama` (needs
+  the Ollama app running with `qwen2.5:3b`); both skipped by default.
+- Next session (weekend, personal laptop): Step 22 = laptop setup, then
+  Step 23 = grounded answer step: prompt with passages labelled [S1]..[Sn],
+  citation parsing that accepts `[S1, S2]`, an exact abstention sentence
+  when the passages do not answer, settings for `ollama_model` and
+  `ollama_url`, and an `opsmind ask` command. Compare against simply
+  showing the top passage (no-LLM baseline).
 - Testing pattern: fake model objects for fast tests; `@pytest.mark.integration`
   for anything needing a real model or service.
 - Claude drafts each step in a sandbox with the same library versions and
   runs Ruff and pytest there before giving it to Tushar.
 - Code style: plain dataclasses, clear error messages naming the file,
   field or position at fault.
+
+## Laptop setup (Step 22, not yet done)
+
+Same choices as the office PC unless noted.
+
+1. Install Git (default editor VS Code, branch `main`, Git Credential
+   Manager), Python 3.12.x (not 3.15; tick "Add to PATH" only if no other
+   Python is installed), VS Code with Python, Pylance, Ruff extensions.
+2. Use a folder outside OneDrive, e.g. `C:\Users\<name>\Projects`.
+   `git clone https://github.com/dev-18-hackz/opsMind_AI.git opsmind-ai`
+3. In the repo: `git config user.name "Tushar Mandal"` and
+   `git config user.email "97868965+dev-18-hackz@users.noreply.github.com"`.
+4. `py -3.12 -m venv .venv`, select the `.venv` interpreter in VS Code,
+   `python -m pip install -e ".[dev]"`. Windows PyPI torch is CPU-only,
+   which is fine: embeddings run on CPU; the GPU is used by Ollama.
+5. Check: `ruff check .`, `pytest`, `pytest -m integration`,
+   `opsmind index`, `opsmind search "..."`.
+6. Install Ollama (local only, no account), `ollama pull qwen2.5:3b`,
+   `nvidia-smi` (confirm 8 GB VRAM), measure with
+   `ollama run qwen2.5:3b --verbose "..."` twice; then try a 7B model.
+7. `pytest -m ollama`.
+8. Link the desktop app to the laptop and grant access to its Projects
+   folder so Claude can read and update files there.
+9. `opsmind-old` exists only on the office PC. Later steps port the legacy
+   quote validator and `evals/questions.jsonl`, so copy `opsmind-old` to the
+   laptop's Projects folder too (USB or the Drive zip), or do those steps on
+   the office PC.
