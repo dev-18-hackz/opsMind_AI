@@ -3,6 +3,35 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-04 — Phase 2 complete: settings, retriever and command-line tool
+
+Done:
+
+- `src/opsmind/config.py`: `Settings` with pydantic-settings (`OPSMIND_`
+  environment variables > `.env` > defaults; `top_k` 1-20, collection name
+  at least 3 characters). `.env.example` committed. 8 tests.
+- `src/opsmind/retrieval/retriever.py`: `TextEncoder` and `VectorStore`
+  protocols, `build_index` (load, chunk, embed, store) and `Retriever`.
+  6 tests with a word-counting fake encoder.
+- `chroma_store.py`: `delete_collection` (works whatever model built the
+  index) and a shared `_open_client` helper.
+- `src/opsmind/cli.py` with the `opsmind` command: `opsmind index` deletes
+  and rebuilds the index; `opsmind search "question" [--top-k N]` prints
+  ranked passages with scores. 2 fast and 3 integration tests.
+
+Verified on the office PC:
+
+- `pytest`: 75 passed, 8 deselected. `pytest -m integration`: 8 passed.
+- `opsmind index`: indexed 6 sections from 1 document into `data\index`.
+- Sick-leave question: top hit "5. Missing information" (0.616).
+- Known retrieval weakness reproduced: "Can I keep unused holiday days for
+  next year?" ranks "2. Annual entitlement" (0.516) above
+  "4. Carry-forward" (0.427), as in the legacy project. Candidate fix later:
+  keyword (BM25) search combined with vector search, measured on a larger
+  question set.
+- Commits `fbb867e` (settings), `12e51ea` (docs), `159dee3` (retriever, CLI),
+  pushed.
+
 ## 2026-12-04 — Vector search: in-memory reference and ChromaDB
 
 Done:

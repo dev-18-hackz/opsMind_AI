@@ -90,11 +90,10 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 ## Roadmap
 
 1. Foundation: repo, venv, tooling, CI. **Done.**
-2. Ingestion and retrieval, ported from the legacy code with tests.
-   **In progress:** models, chunker, loader, embeddings, in-memory search
-   and ChromaDB store done. Remaining: settings (`config.py`), then a
-   retriever plus command-line tool to build the index and search it.
-3. Generation with Ollama.
+2. Ingestion and retrieval, ported from the legacy code with tests. **Done.**
+3. Generation with Ollama. **Next:** install Ollama on the office PC,
+   measure a small model's speed, then a generator interface and a grounded
+   answer step with citations, compared against a no-LLM baseline.
 4. FastAPI service.
 5. Evaluation set: 30+ questions across several documents.
 6. Web UI.
@@ -133,20 +132,24 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 Last updated: 2026-12-04.
 
 - Phase 1 complete; CI green.
-- Phase 2 in progress. Done: `models.py` (Document, Chunk, SearchHit),
-  `ingestion/chunking.py`, `ingestion/loader.py` (`.meta.json` per document),
-  `retrieval/embeddings.py` (`Embedder`), `retrieval/vector_store.py`
-  (`InMemoryVectorStore`), `retrieval/chroma_store.py` (`ChromaVectorStore`).
-  59 fast tests + 5 integration tests pass. Latest commit `a7dc729`, pushed.
+- Phase 2 complete. Modules: `models.py` (Document, Chunk, SearchHit),
+  `config.py` (Settings), `ingestion/chunking.py`, `ingestion/loader.py`,
+  `retrieval/embeddings.py` (Embedder), `retrieval/vector_store.py`
+  (InMemoryVectorStore), `retrieval/chroma_store.py` (ChromaVectorStore,
+  delete_collection), `retrieval/retriever.py` (build_index, Retriever,
+  protocols), `cli.py` (`opsmind index`, `opsmind search`).
+- 75 fast tests + 8 integration tests pass. Latest code commit `159dee3`.
 - Installed versions (office PC): torch 2.15.0+cpu, sentence-transformers
-  6.3.0, transformers 5.26.0, numpy 2.5.5, chromadb 1.5.9. The legacy
-  retrieval baseline is reproduced with these versions.
+  6.3.0, transformers 5.26.0, numpy 2.5.5, chromadb 1.5.9, pydantic-settings
+  2.x. The legacy retrieval baseline is reproduced with these versions.
 - Sample data: `data/sample/nexora_leave_policy_v1.txt` + `.meta.json`.
-- Next step (Step 18, prepared and verified in Claude's sandbox):
-  `src/opsmind/config.py` with pydantic-settings (`OPSMIND_` env prefix,
-  `.env` file; documents_dir, index_dir, collection_name, top_k 1-20,
-  model_cache_dir), `.env.example`, 8 tests. Then Step 19: retriever and a
-  command-line tool (`opsmind index`, `opsmind search`).
+  Index saved in `data/index` (git-ignored).
+- Known retrieval weakness: "unused holiday days" question ranks the
+  carry-forward section second. Address with hybrid search later, measured.
+- Small polish to do later: README usage section; quieter model-loading
+  output (progress bar and HF token warning) in the CLI.
+- Next step: Phase 3, Step 20 — install Ollama on the office PC, pull a
+  ~3B model, and measure tokens per second before writing any code.
 - Testing pattern: fake model objects for fast tests; `@pytest.mark.integration`
   for anything needing a real model or service.
 - Claude drafts each step in a sandbox with the same library versions and
