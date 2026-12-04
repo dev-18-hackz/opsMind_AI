@@ -31,3 +31,12 @@ class Chunk:
     start_char: int
     end_char: int
     text: str
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    """One search result. ``score`` is cosine similarity (higher is closer), not a confidence."""
+
+    chunk: Chunk
+    score: float
+    rank: int

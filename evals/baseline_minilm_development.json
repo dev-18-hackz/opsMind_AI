@@ -1,0 +1,97 @@
+{
+  "recorded_date": "2026-10-27",
+  "evidence": "User-supplied Colab output; scores rounded to four decimal places",
+  "scope": "Four development questions against one synthetic document and six chunks; not a held-out benchmark or answer-accuracy measure",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "model_revision": null,
+  "document_id": "NEX-HR-LEAVE-001",
+  "document_version": "1.0",
+  "normalization": true,
+  "ranking": "cosine similarity via normalized dot product; stable descending sort",
+  "hit_at_1": {
+    "hits": 3,
+    "questions": 4
+  },
+  "hit_at_3": {
+    "hits": 4,
+    "questions": 4
+  },
+  "cases": [
+    {
+      "question": "Can I keep unused holiday days for next year?",
+      "expected_section": "4. Carry-forward",
+      "correct_rank": 2,
+      "top_three": [
+        {
+          "section": "2. Annual entitlement",
+          "score_rounded": 0.5163
+        },
+        {
+          "section": "4. Carry-forward",
+          "score_rounded": 0.4268
+        },
+        {
+          "section": "3. Request and approval",
+          "score_rounded": 0.1964
+        }
+      ]
+    },
+    {
+      "question": "How many annual leave days do employees receive?",
+      "expected_section": "2. Annual entitlement",
+      "correct_rank": 1,
+      "top_three": [
+        {
+          "section": "2. Annual entitlement",
+          "score_rounded": 0.7568
+        },
+        {
+          "section": "4. Carry-forward",
+          "score_rounded": 0.5974
+        },
+        {
+          "section": "3. Request and approval",
+          "score_rounded": 0.4946
+        }
+      ]
+    },
+    {
+      "question": "How far in advance must I request annual leave?",
+      "expected_section": "3. Request and approval",
+      "correct_rank": 1,
+      "top_three": [
+        {
+          "section": "3. Request and approval",
+          "score_rounded": 0.7278
+        },
+        {
+          "section": "4. Carry-forward",
+          "score_rounded": 0.6543
+        },
+        {
+          "section": "2. Annual entitlement",
+          "score_rounded": 0.6219
+        }
+      ]
+    },
+    {
+      "question": "When do carried-forward leave days expire?",
+      "expected_section": "4. Carry-forward",
+      "correct_rank": 1,
+      "top_three": [
+        {
+          "section": "4. Carry-forward",
+          "score_rounded": 0.8636
+        },
+        {
+          "section": "2. Annual entitlement",
+          "score_rounded": 0.5012
+        },
+        {
+          "section": "3. Request and approval",
+          "score_rounded": 0.4507
+        }
+      ]
+    }
+  ]
+}
