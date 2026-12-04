@@ -148,8 +148,21 @@ Last updated: 2026-12-04.
   carry-forward section second. Address with hybrid search later, measured.
 - Small polish to do later: README usage section; quieter model-loading
   output (progress bar and HF token warning) in the CLI.
-- Next step: Phase 3, Step 20 — install Ollama on the office PC, pull a
-  ~3B model, and measure tokens per second before writing any code.
+- Phase 3 started. Ollama 0.40.21 installed on the office PC (local only,
+  no account); models `qwen2.5:3b` (10.9 tok/s writing) and `qwen2.5:1.5b`
+  (20.5 tok/s). Default for development: `qwen2.5:3b`. 3-second answers
+  need the laptop GPU.
+- Next step (Step 21, prepared and verified in Claude's sandbox with a
+  simulated Ollama server): add `httpx`; `generation/base.py` (Message,
+  Generation, Generator protocol, GenerationError); `generation/ollama.py`
+  (`OllamaGenerator`: /api/chat, stream off, explicit temperature 0, seed 0,
+  repeat_penalty 1.0, num_ctx 4096, num_predict; refuses prompts that could
+  have been truncated; clear errors when Ollama is not running or the model
+  is missing); new pytest marker `ollama` (skipped by default);
+  `tests/test_ollama.py` with 13 fast tests and 1 real-Ollama test.
+- After that: grounded answer step (prompt with labelled passages, citation
+  parsing that accepts `[S1, S2]`, abstention), settings for model name and
+  Ollama URL, and `opsmind ask`. Compare against showing the top passage.
 - Testing pattern: fake model objects for fast tests; `@pytest.mark.integration`
   for anything needing a real model or service.
 - Claude drafts each step in a sandbox with the same library versions and

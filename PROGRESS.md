@@ -3,6 +3,32 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-04 — Phase 3 started: Ollama installed and measured (office PC)
+
+Done:
+
+- Installed Ollama 0.40.21 on the office PC (local use only, no account).
+- Pulled `qwen2.5:3b` (1.9 GB) and `qwen2.5:1.5b` (986 MB).
+
+Measured with a 42-token prompt and a ~40-50 token answer (`--verbose`):
+
+| Model | Writing (eval rate) | Reading (prompt eval rate) | First-load time |
+| --- | --- | --- | --- |
+| qwen2.5:3b | 10.9 tokens/s | 129 tokens/s | 2.1 s |
+| qwen2.5:1.5b | 20.3-20.6 tokens/s | 248 tokens/s | 1.3 s |
+
+- Second run of the 1.5B: load 3.6 ms (model stays in memory) and the
+  repeated prompt was cached.
+- Estimated real RAG answer (~600 prompt tokens, ~80 answer tokens):
+  about 11-12 s with 3B, about 6-7 s with 1.5B. The 3-second target is not
+  reachable on this CPU; it will be measured on the laptop GPU.
+- Without policy text, both models answered from general knowledge and the
+  1.5B invented a purpose for the policy. Shows why grounding and
+  citations are required.
+
+Decision: develop generation code on the office PC with `qwen2.5:3b` as
+the default (correctness before speed); measure speed on the laptop.
+
 ## 2026-12-04 — Phase 2 complete: settings, retriever and command-line tool
 
 Done:
