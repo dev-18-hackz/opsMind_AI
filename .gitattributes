@@ -1,0 +1,15 @@
+# Store text files with Unix (LF) line endings in the repository.
+# Keeps diffs clean and avoids problems in Docker/Linux deployments.
+* text=auto eol=lf
+
+# Windows scripts need Windows (CRLF) line endings.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never modify.
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
+*.xlsx binary

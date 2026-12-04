@@ -1,0 +1,49 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# ---- Virtual environments ----
+.venv/
+venv/
+
+# ---- Secrets and local settings (never commit) ----
+.env
+.env.*
+!.env.example
+
+# ---- Tool caches ----
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---- Jupyter ----
+.ipynb_checkpoints/
+
+# ---- Project outputs (regenerated, can contain document text) ----
+artifacts/
+logs/
+*.log
+
+# ---- Vector index and model files (large, rebuildable) ----
+data/index/
+chroma_db/
+models/
+*.safetensors
+*.gguf
+*.bin
+
+# ---- Private documents: never commit real company files ----
+data/private/
+
+# ---- Editor and OS files ----
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
