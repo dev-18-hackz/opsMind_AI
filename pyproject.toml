@@ -16,6 +16,9 @@ dependencies = [
     "sentence-transformers>=5.0",
 ]
 
+[project.scripts]
+opsmind = "opsmind.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",

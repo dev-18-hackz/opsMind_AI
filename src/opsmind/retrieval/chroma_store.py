@@ -27,12 +27,7 @@ class ChromaVectorStore:
         embedding_revision: str,
         collection_name: str = DEFAULT_COLLECTION,
     ) -> None:
-        import chromadb
-        from chromadb.config import Settings
-
-        self._client = chromadb.PersistentClient(
-            path=str(path), settings=Settings(anonymized_telemetry=False)
-        )
+        self._client = _open_client(path)
         expected = {"embedding_model": embedding_model, "embedding_revision": embedding_revision}
         self._collection = self._client.get_or_create_collection(
             collection_name,
@@ -99,6 +94,22 @@ class ChromaVectorStore:
             SearchHit(chunk=_chunk_from(chunk_id, text, meta), score=1.0 - float(dist), rank=rank)
             for rank, (chunk_id, text, meta, dist) in enumerate(rows, start=1)
         ]
+
+
+def delete_collection(path: Path, collection_name: str = DEFAULT_COLLECTION) -> bool:
+    """Delete a collection, whatever model built it. Returns False if it did not exist."""
+    client = _open_client(path)
+    if collection_name not in {collection.name for collection in client.list_collections()}:
+        return False
+    client.delete_collection(collection_name)
+    return True
+
+
+def _open_client(path: Path):
+    import chromadb
+    from chromadb.config import Settings
+
+    return chromadb.PersistentClient(path=str(path), settings=Settings(anonymized_telemetry=False))
 
 
 def _chunk_metadata(chunk: Chunk) -> dict[str, str | int]:
