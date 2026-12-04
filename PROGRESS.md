@@ -3,6 +3,27 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-04 — Phase 2 started: document models and chunker
+
+Done:
+
+- Copied the synthetic Nexora leave policy from `opsmind-old` to
+  `data/sample/nexora_leave_policy_v1.txt`.
+- Added `src/opsmind/models.py` with frozen dataclasses `Document` and
+  `Chunk`, replacing the legacy dictionaries.
+- Ported the section chunker to `src/opsmind/ingestion/chunking.py`. It
+  keeps every character, records exact start/end offsets, and builds chunk
+  IDs as `document_id:version:index`.
+- Added `tests/test_chunking.py` (9 tests; the legacy chunker had none).
+
+Verified:
+
+- `ruff check .`: all checks passed. `ruff format --check .`: 9 files formatted.
+- `pytest`: 10 passed. The Nexora policy splits into the expected 6 sections.
+- Commits `fd0fea7` (sample policy) and `2fe2af7` (models, chunker, tests),
+  pushed.
+- CI runs #1 and #2 green (about 15 s each).
+
 ## 2026-12-04 — Phase 1: foundation complete
 
 Done:
@@ -29,11 +50,12 @@ Verified:
 - Push succeeded: commits `11c42e3`, `ff636ae`, `ab74834`, `5d25f9a`,
   `08aa8f3`.
 
-Pending:
+Also recorded:
 
-- Confirm the first CI run is green.
-- Record personal laptop RAM and GPU. Office PC recorded 2026-12-04:
-  i5-14400F, 16 GB RAM, GT 610 (unusable for Ollama), so CPU-only there.
+- First CI runs green.
+- Hardware. Office PC: i5-14400F, 16 GB RAM, GT 610 (unusable for
+  Ollama), so CPU-only. Personal laptop: HP Omen 16, i7-14650HX, 16 GB RAM,
+  RTX 4060 Laptop GPU, which suits larger models. Laptop setup still to do.
 
 ## 2026-12-02 — Restart decision and tool setup
 

@@ -90,7 +90,9 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 ## Roadmap
 
 1. Foundation: repo, venv, tooling, CI. **Done.**
-2. Ingestion and retrieval, ported from the legacy code with tests. **Next.**
+2. Ingestion and retrieval, ported from the legacy code with tests.
+   **In progress:** models and chunker done; loader next, then embeddings,
+   NumPy reference search, ChromaDB store.
 3. Generation with Ollama.
 4. FastAPI service.
 5. Evaluation set: 30+ questions across several documents.
@@ -129,7 +131,13 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 
 Last updated: 2026-12-04.
 
-- Phase 1 complete. Latest commit `08aa8f3` (CI workflow), pushed.
-- First CI run result: waiting for Tushar to confirm green.
-- Next step: Phase 2 — add the sample policy document and port the chunker
-  with pytest tests.
+- Phase 1 complete; CI green.
+- Phase 2: `models.py` (Document, Chunk dataclasses) and
+  `ingestion/chunking.py` done with 9 tests; 10 tests pass in total.
+  Latest commit `2fe2af7`, pushed.
+- Sample data: `data/sample/nexora_leave_policy_v1.txt` (6 sections).
+- Next step: document loader (`ingestion/loader.py`) that reads each
+  document's identity from a neighbouring `.meta.json` file instead of
+  hardcoding it, plus tests.
+- Code style used so far: plain dataclasses, standard library only, clear
+  error messages naming the file and field at fault.
