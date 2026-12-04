@@ -12,6 +12,7 @@ authors = [{ name = "Tushar Mandal" }]
 dependencies = [
     "chromadb>=1.5,<2",
     "numpy>=2.0",
+    "pydantic-settings>=2.0",
     "sentence-transformers>=5.0",
 ]
 
