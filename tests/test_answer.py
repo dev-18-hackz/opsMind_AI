@@ -94,6 +94,9 @@ def test_find_citations(text, expected):
     [
         (NOT_COVERED, True),
         (f'  "{NOT_COVERED}"  ', True),
+        (f"{NOT_COVERED} [S1]", True),
+        (f"{NOT_COVERED} [S1, S3]", True),
+        (f"{NOT_COVERED} [S1] Usually it is 10 days [S2].", False),
         (f"{NOT_COVERED} But usually 10 days.", False),
         ("The documents do not say.", False),
     ],
@@ -138,6 +141,12 @@ def test_cited_answer_is_answered():
 def test_exact_sentence_is_not_covered():
     answer, _ = ask(NOT_COVERED)
     assert answer.status is AnswerStatus.NOT_COVERED
+
+
+def test_not_covered_sentence_with_a_citation_is_still_not_covered():
+    answer, _ = ask(f"{NOT_COVERED} [S1]")
+    assert answer.status is AnswerStatus.NOT_COVERED
+    assert answer.cited_labels == ("S1",)
 
 
 def test_answer_without_citations_is_uncited():

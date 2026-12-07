@@ -30,6 +30,7 @@ Rules:
 # A bracket holding only source labels: [S1], [S2, S3], [S1; S4].
 _CITATION = re.compile(r"\[\s*(S\d+(?:\s*[,;]\s*S\d+)*)\s*\]")
 _LABEL = re.compile(r"S\d+")
+_TRAILING_CITATIONS = re.compile(r"(?:\s*\[\s*S\d+(?:\s*[,;]\s*S\d+)*\s*\])+\s*$")
 
 
 class AnswerStatus(StrEnum):
@@ -92,8 +93,14 @@ def find_citations(text: str) -> tuple[str, ...]:
 
 
 def is_not_covered(text: str) -> bool:
-    """True only for the exact sentence, ignoring surrounding spaces and quotes."""
-    return text.strip().strip("\"'").strip() == NOT_COVERED
+    """True only for the exact sentence, optionally followed by source labels like [S1].
+
+    Models often cite the passage that says information is missing, because the
+    rules ask for a citation after every sentence. Any other added text still
+    makes this False.
+    """
+    without_citations = _TRAILING_CITATIONS.sub("", text.strip())
+    return without_citations.strip().strip("\"'").strip() == NOT_COVERED
 
 
 def classify(
