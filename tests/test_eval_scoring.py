@@ -138,3 +138,18 @@ def test_an_answer_with_a_forbidden_claim_does_not_pass_even_with_all_facts():
     assert score.behaviour_correct and not score.facts_missing
     assert score.forbidden_found == ("always needs approval",)
     assert not score.passed
+
+
+def test_facts_in_the_passages_shown_first_are_counted():
+    from dataclasses import replace
+
+    answer = make_answer("Five days [S2].")
+    assert score_answer(CARRY_QUESTION, answer).evidence_facts_found == ()  # nothing shown
+    only_entitlement = replace(answer, evidence=SOURCES[:1])
+    assert score_answer(CARRY_QUESTION, only_entitlement).evidence_facts_found == ()
+    both = replace(answer, evidence=SOURCES)
+    assert score_answer(CARRY_QUESTION, both).evidence_facts_found == (
+        "at most 5 days",
+        "expire on 31 March",
+        "exceptions need approval",
+    )

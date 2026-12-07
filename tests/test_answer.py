@@ -269,3 +269,97 @@ def test_refusal_that_adds_a_number_is_not_a_refusal():
 def test_plain_style_answer_cut_off_at_the_limit():
     answer, _ = ask_plain("Up to 5 days carry forward and", hit_token_limit=True)
     assert answer.status is AnswerStatus.CUT_OFF
+
+
+# ---- Passages shown first, and saved answers ----
+
+
+def make_service(reply="Up to 5 days carry forward.", hits=HITS, cache=None, **options):
+    generator = FakeGenerator(reply)
+    service = AnswerService(
+        FixedSearcher(hits), generator, top_k=3, max_tokens=200, cache=cache, **options
+    )
+    return service, generator
+
+
+def test_best_passages_are_given_before_the_model_starts():
+    service, generator = make_service()
+    events = []
+
+    def on_evidence(evidence, seconds):
+        events.append(("evidence", [s.label for s in evidence], len(generator.calls)))
+
+    answer = service.answer("Can I carry leave forward?", on_evidence=on_evidence)
+    assert events == [("evidence", ["S1", "S2"], 0)]  # before the model was asked
+    assert [s.label for s in answer.evidence] == ["S1", "S2"]
+    assert answer.search_seconds >= 0
+
+
+def test_passages_below_the_minimum_score_are_not_shown_first():
+    hits = [make_hit(1, "4. Carry-forward", "Up to 5 days."), make_hit(8, "5. Other", "Other.")]
+    service, _ = make_service(hits=hits, evidence_min_score=0.5)  # scores 0.9 and 0.2
+    answer = service.answer("Can I carry leave forward?")
+    assert [s.label for s in answer.evidence] == ["S1"]
+    assert [s.label for s in answer.sources] == ["S1", "S2"]  # the model still sees both
+
+
+def test_number_of_passages_shown_first_can_be_changed():
+    service, _ = make_service(evidence_passages=1)
+    assert len(service.answer("Can I carry leave forward?").evidence) == 1
+    service, _ = make_service(evidence_passages=0)
+    assert service.answer("Can I carry leave forward?").evidence == ()
+
+
+def test_evidence_callback_is_called_even_without_passages():
+    service, _ = make_service(hits=[])
+    seen = []
+    answer = service.answer("Anything?", on_evidence=lambda evidence, s: seen.append(evidence))
+    assert seen == [()]
+    assert answer.status is AnswerStatus.NO_SOURCES
+
+
+def test_same_question_again_reuses_the_saved_answer(tmp_path):
+    from opsmind.generation.cache import AnswerCache
+
+    cache = AnswerCache(tmp_path / "a.sqlite3", namespace="fake")
+    service, generator = make_service(cache=cache)
+    first = service.answer("Can I carry leave forward?")
+    streamed = []
+    second = service.answer("  can i carry LEAVE forward ", on_text=streamed.append)
+    assert len(generator.calls) == 1
+    assert not first.from_cache and second.from_cache
+    assert second.text == first.text and second.status is first.status
+    assert streamed == ["Up to 5 days carry forward."]
+    # The model is still sent the question exactly as typed.
+    assert generator.calls[0][0][-1].content.endswith("Question: Can I carry leave forward?")
+
+
+def test_saved_answer_is_not_used_when_the_passages_change(tmp_path):
+    from opsmind.generation.cache import AnswerCache
+
+    cache = AnswerCache(tmp_path / "a.sqlite3", namespace="fake")
+    service, generator = make_service(cache=cache)
+    service.answer("Can I carry leave forward?")
+    updated = [make_hit(1, "4. Carry-forward", "Up to 10 days carry forward.")] + HITS[1:]
+    service2, generator2 = make_service(hits=updated, cache=cache)
+    assert not service2.answer("Can I carry leave forward?").from_cache
+    assert len(generator2.calls) == 1
+
+
+def test_saved_answer_is_checked_again_like_a_new_one(tmp_path):
+    from opsmind.generation.cache import AnswerCache
+
+    cache = AnswerCache(tmp_path / "a.sqlite3", namespace="fake")
+    service, _ = make_service("Up to 5 days carry forward. Ask your manager.", cache=cache)
+    service.answer("Can I carry leave forward?")
+    again = service.answer("Can I carry leave forward?")
+    assert again.from_cache
+    assert again.status is AnswerStatus.PARTLY_SUPPORTED
+    assert again.unsupported_sentences == ("Ask your manager.",)
+
+
+def test_without_a_cache_every_question_goes_to_the_model():
+    service, generator = make_service()
+    service.answer("Can I carry leave forward?")
+    service.answer("Can I carry leave forward?")
+    assert len(generator.calls) == 2

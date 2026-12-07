@@ -12,12 +12,20 @@ Two styles, chosen by the ``answer_style`` setting:
 
 Neither style proves that every sentence is true; the sources are always
 shown so a person can check.
+
+Before the model starts, the best-matching passages ("evidence") are passed to
+``on_evidence`` so they can be shown at once: on the evaluation questions the
+top two passages contain every required fact, and finding them takes a fraction
+of a second, while the model's answer can take several seconds on a slow
+computer. A saved answer (``AnswerCache``) is reused when the same question
+finds the same passages again.
 """
 
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from enum import StrEnum
+from time import perf_counter
 from typing import Literal, Protocol
 
 from opsmind.generation.attribution import (
@@ -28,6 +36,7 @@ from opsmind.generation.attribution import (
     strip_model_citations,
 )
 from opsmind.generation.base import Generation, Generator, Message, TextCallback
+from opsmind.generation.cache import AnswerCache, normalise_question
 from opsmind.models import SearchHit
 
 AnswerStyle = Literal["opsmind_cites", "model_cites"]
@@ -91,6 +100,12 @@ class Answer:
     raw_text: str = ""  # exactly what the model wrote
     unsupported_sentences: tuple[str, ...] = ()
     style: AnswerStyle = "opsmind_cites"
+    evidence: tuple[LabelledSource, ...] = ()  # passages shown before the answer
+    search_seconds: float = 0.0  # time to find the passages
+    from_cache: bool = False  # reused from an earlier identical question
+
+
+EvidenceCallback = Callable[[tuple[LabelledSource, ...], float], None]
 
 
 class Searcher(Protocol):
@@ -100,6 +115,17 @@ class Searcher(Protocol):
 def label_sources(hits: Sequence[SearchHit]) -> tuple[LabelledSource, ...]:
     """Label hits S1, S2, ... in ranking order."""
     return tuple(LabelledSource(label=f"S{n}", hit=hit) for n, hit in enumerate(hits, start=1))
+
+
+def select_evidence(
+    sources: Sequence[LabelledSource], *, count: int, min_score: float
+) -> tuple[LabelledSource, ...]:
+    """The first ``count`` passages scoring at least ``min_score``, in ranking order.
+
+    A low score means the passage is not about the question, so showing it would
+    only mislead; then nothing is shown and the reader waits for the model.
+    """
+    return tuple(s for s in sources[:count] if s.hit.score >= min_score)
 
 
 def system_prompt(style: AnswerStyle) -> str:
@@ -212,7 +238,7 @@ def cite_by_opsmind(
 
 
 class AnswerService:
-    """Retrieve passages, ask the model, and check its reply."""
+    """Retrieve passages, show the best ones, ask the model (or reuse a saved answer), check it."""
 
     def __init__(
         self,
@@ -222,40 +248,87 @@ class AnswerService:
         top_k: int = 3,
         max_tokens: int = 256,
         style: AnswerStyle = "opsmind_cites",
+        evidence_passages: int = 2,
+        evidence_min_score: float = 0.3,
+        cache: AnswerCache | None = None,
     ) -> None:
         self._searcher = searcher
         self._generator = generator
         self._top_k = top_k
         self._max_tokens = max_tokens
         self.style = style
+        self._evidence_passages = evidence_passages
+        self._evidence_min_score = evidence_min_score
+        self.cache = cache
 
-    def answer(self, question: str, *, on_text: TextCallback | None = None) -> Answer:
-        """Answer one question. With ``on_text``, the answer is passed on as it is written."""
+    def answer(
+        self,
+        question: str,
+        *,
+        on_text: TextCallback | None = None,
+        on_evidence: EvidenceCallback | None = None,
+    ) -> Answer:
+        """Answer one question.
+
+        ``on_evidence`` receives the passages to show and the search time as soon
+        as they are found; ``on_text`` receives the answer as it is written (all at
+        once for a saved answer).
+        """
+        started = perf_counter()
         hits = self._searcher.search(question, top_k=self._top_k)
         sources = label_sources(hits)
+        evidence = select_evidence(
+            sources, count=self._evidence_passages, min_score=self._evidence_min_score
+        )
+        search_seconds = perf_counter() - started
+        if on_evidence is not None:
+            on_evidence(evidence, search_seconds)
         if not sources:
             return Answer(
-                question, NOT_COVERED, AnswerStatus.NO_SOURCES, (), (), (), None, style=self.style
+                question,
+                NOT_COVERED,
+                AnswerStatus.NO_SOURCES,
+                (),
+                (),
+                (),
+                None,
+                style=self.style,
+                search_seconds=search_seconds,
             )
 
         messages = build_messages(question, sources, self.style)
-        if on_text is None:
-            generation = self._generator.generate(messages, max_tokens=self._max_tokens)
+        # The key uses the normalised question, so "How many days?" matches "how many days".
+        key_messages = build_messages(normalise_question(question), sources, self.style)
+        generation = self.cache.get(key_messages) if self.cache else None
+        from_cache = generation is not None
+        if generation is not None:
+            if on_text is not None:
+                on_text(generation.text)
         else:
-            generation = self._generator.generate(
-                messages, max_tokens=self._max_tokens, on_text=on_text
-            )
+            if on_text is None:
+                generation = self._generator.generate(messages, max_tokens=self._max_tokens)
+            else:
+                generation = self._generator.generate(
+                    messages, max_tokens=self._max_tokens, on_text=on_text
+                )
+            if self.cache:
+                self.cache.put(question, key_messages, generation)
+
         if self.style == "opsmind_cites":
-            return cite_by_opsmind(question, sources, generation)
-        status, cited, unknown = classify(generation.text, sources, generation)
-        return Answer(
-            question,
-            generation.text,
-            status,
-            sources,
-            cited,
-            unknown,
-            generation,
-            raw_text=generation.text,
-            style="model_cites",
+            answer = cite_by_opsmind(question, sources, generation)
+        else:
+            status, cited, unknown = classify(generation.text, sources, generation)
+            answer = Answer(
+                question,
+                generation.text,
+                status,
+                sources,
+                cited,
+                unknown,
+                generation,
+                raw_text=generation.text,
+                style="model_cites",
+            )
+        return replace(
+            answer, evidence=evidence, search_seconds=search_seconds, from_cache=from_cache
         )

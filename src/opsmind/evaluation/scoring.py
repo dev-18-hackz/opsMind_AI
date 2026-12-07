@@ -37,6 +37,7 @@ class Score:
     uncited_sentences: tuple[str, ...]
     expected_section_rank: int | None
     baseline_facts_found: tuple[str, ...]
+    evidence_facts_found: tuple[str, ...] = ()  # in the passages shown before the answer
 
     @property
     def passed(self) -> bool:
@@ -88,4 +89,7 @@ def score_answer(question: EvalQuestion, answer: Answer) -> Score:
         uncited_sentences=tuple(uncited),
         expected_section_rank=rank,
         baseline_facts_found=facts_present(question.required_facts, top_passage),
+        evidence_facts_found=facts_present(
+            question.required_facts, "\n".join(s.hit.chunk.text for s in answer.evidence)
+        ),
     )

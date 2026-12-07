@@ -57,6 +57,21 @@ class Settings(BaseSettings):
     answer_max_tokens: int = Field(
         default=256, ge=16, le=2048, description="Longest answer the model may write, in tokens."
     )
+    evidence_passages: int = Field(
+        default=2, ge=0, le=20, description="Passages shown at once, before the model's answer."
+    )
+    evidence_min_score: float = Field(
+        default=0.3,
+        ge=-1.0,
+        le=1.0,
+        description="Passages scoring lower are not shown first (they are not about the question).",
+    )
+    answer_cache: bool = Field(
+        default=True, description="Reuse saved answers to questions asked before."
+    )
+    answer_cache_path: Path = Field(
+        default=Path("data/cache/answers.sqlite3"), description="File holding saved answers."
+    )
 
 
 @lru_cache

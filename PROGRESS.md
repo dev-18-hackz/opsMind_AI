@@ -3,6 +3,52 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-07 — Step 27: passages shown first, answer cache
+
+Step 26b checked and committed by Tushar.
+
+Measured first, in Claude's sandbox, on the 13 questions:
+
+| Shown before the answer | Required facts | Extra time |
+| --- | --- | --- |
+| Best single sentence (embedding similarity) | 8/16 | ~30 ms |
+| Best two sentences | 9/16 | ~30 ms |
+| Top passage | 13/16 | none (already found) |
+| Top two passages | 16/16 | none |
+
+Sentence picking lost key facts (leave-009 picked "20 days" and not
+"prorated"), so OpsMind shows whole passages. Sections are short because the
+embedder rejects passages over 256 tokens.
+
+Done (written to the project, 225 fast tests):
+
+- `AnswerService.answer(..., on_evidence=...)`: the top `evidence_passages`
+  (default 2) scoring at least `evidence_min_score` (0.3) are passed on as
+  soon as search finishes, before the model starts. Lower-scoring passages are
+  not shown first (parking question: top score 0.10).
+- `generation/cache.py` `AnswerCache`: SQLite file
+  `data/cache/answers.sqlite3` (git-ignored; holds document text). A saved
+  answer is reused only for the same model and decoding settings and the same
+  messages (prompt, passage sections and text, question ignoring case,
+  spacing and final punctuation). Changed documents mean different passages,
+  so old answers are not used. Cut-off answers are not saved; an unreadable
+  file behaves as an empty cache. Reused answers are checked again by the
+  current attribution code.
+- CLI: "Policy text (found in X s)" before "Answer:"; "answer reused from an
+  earlier identical question" with the original time; `opsmind cache info`
+  and `opsmind cache clear`.
+- `opsmind eval` never uses the cache; it reports facts in the passages shown
+  first and the median time until they could be shown.
+
+End-to-end check in the sandbox (real search model and index, stand-in model
+server answering after 2 s): passages after 0.02 s; same question again with
+different capitals answered in 0.02 s without calling the model; parking
+question showed no passage. Re-scoring today's 3B answers: passages shown
+first contain 16/16 required facts (3B's answers 15/16).
+
+Not yet measured on the temporary PC; search time there will be higher than
+in the sandbox.
+
 ## 2026-12-07 — Step 26 measured; Step 26b scoring fixes
 
 Step 26 checks on the temporary PC: `ruff` clean, `pytest` 187 passed,

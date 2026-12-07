@@ -194,9 +194,18 @@ Last updated: 2026-12-07.
   attaches citations), refusals by meaning, `partly_supported`/`unsupported`
   statuses. Real runs (temporary PC): 1.5B 8/13 three times, 3B 10/13 and
   11/13; after two scoring fixes (Step 26b) 1.5B 9/13, 3B 12/13.
-- Step 26b written to the project (pending commit): plural/third-person
-  matching in attribution (`base_form`), negation-aware leave-009 forbidden
-  pattern. 200 fast tests.
+- Done (Step 26b, committed by Tushar): plural/third-person matching in
+  attribution (`base_form`), negation-aware leave-009 forbidden pattern.
+  200 fast tests.
+- Step 27 written to the project (pending Tushar's check and commit):
+  passages shown before the answer (`on_evidence` callback; settings
+  `evidence_passages` = 2, `evidence_min_score` = 0.3) and an answer cache
+  (`generation/cache.py`, SQLite at `data/cache/answers.sqlite3`, git-ignored;
+  key = model + decoding settings + exact messages with the question
+  normalised; `opsmind cache info|clear`; never used by `opsmind eval`).
+  Eval reports "passages shown first" facts (16/16 on today's runs, versus
+  13/16 for the top passage and 15/16 for 3B's answers) and passage time.
+  225 fast tests. Sentence-level extraction was tried and rejected (8-9/16).
 - Known limit: word-overlap attribution cannot detect contradiction. 1.5B's
   "Yes, you receive the full 20 days" got [S1] as "supported" (overlap 0.7).
   Only the eval's forbidden patterns catch it; users see no warning.
@@ -205,8 +214,10 @@ Last updated: 2026-12-07.
   drops conditions (HR approval, team coverage) and gave the wrong leave-009
   answer. Remaining shared failure: leave-007 omits "based on team coverage"
   (passed with the old `model_cites` prompt).
-- Next: instant evidence display, answer cache, contradiction check, more
-  documents and questions (30+, with a held-out split), then FastAPI.
+- Next (agreed order, 2026-12-07): FastAPI service and a simple web page;
+  contradiction check (NLI); more documents and questions (30+, held-out
+  split); access control and audit log; Docker and deployment. Development
+  can move to the laptop at any point (Step 22 checklist below).
 - Goal set by Tushar: fast and reliable on slow laptops too. Honest framing:
   the legacy "~3 s" was a Colab T4 GPU on six questions; new claims must
   state hardware and question set. Server deployment (Phase 4/7) is the

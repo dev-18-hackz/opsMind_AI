@@ -33,7 +33,17 @@ def fake_answer(question: str) -> Answer:
     if question == "Sick leave?":
         return Answer(question, NOT_COVERED, AnswerStatus.NOT_COVERED, SOURCES, (), (), generation)
     text = "Employees receive 20 days of annual leave per calendar year [S1]."
-    return Answer(question, text, AnswerStatus.ANSWERED, SOURCES, ("S1",), (), generation)
+    return Answer(
+        question,
+        text,
+        AnswerStatus.ANSWERED,
+        SOURCES,
+        ("S1",),
+        (),
+        generation,
+        evidence=SOURCES,
+        search_seconds=0.05,
+    )
 
 
 def test_every_question_is_asked_and_a_failure_does_not_stop_the_run():
@@ -56,6 +66,8 @@ def test_summary_counts():
     assert summary["correct_behaviour"] == {"found": 2, "total": 3, "rate": 0.667}
     assert summary["required_facts"]["found"] == 1
     assert summary["baseline_required_facts"]["found"] == 1
+    assert summary["evidence_required_facts"] == {"found": 1, "total": 1, "rate": 1.0}
+    assert summary["search_seconds_median"] == 0.025  # 0.05 and 0.0 (the refusal)
     assert summary["supported_citations"] == {"found": 1, "total": 1, "rate": 1.0}
     assert summary["retrieval_hit_at_1"] == {"found": 1, "total": 1, "rate": 1.0}
 

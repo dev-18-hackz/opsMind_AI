@@ -1,8 +1,10 @@
 """Command-line tool for OpsMind.
 
 ``opsmind index`` builds the search index, ``opsmind search`` shows matching
-passages, ``opsmind ask`` writes one cited answer, and ``opsmind chat`` keeps
-everything loaded so that follow-up questions start immediately.
+passages, ``opsmind ask`` writes one cited answer, ``opsmind chat`` keeps
+everything loaded so that follow-up questions start immediately, ``opsmind
+eval`` scores the evaluation questions, and ``opsmind cache`` shows or clears
+saved answers.
 """
 
 import argparse
@@ -57,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument(
         "--limit", type=int, help="Only the first N questions, for a quick check."
     )
+    cache = commands.add_parser("cache", help="Show or delete saved answers.")
+    cache.add_argument("action", choices=["info", "clear"], help="info: count; clear: delete all.")
     args = parser.parse_args(argv)
 
     from opsmind.generation.base import GenerationError
@@ -65,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "index":
             return run_index(settings)
+        if args.command == "cache":
+            return run_cache(settings, args.action)
         top_k = args.top_k or settings.top_k
         if args.command == "search":
             return run_search(settings, args.question, top_k)
@@ -152,6 +158,18 @@ def run_chat(settings: Settings, top_k: int, read_line: Callable[[str], str] = i
     return 0
 
 
+def run_cache(settings: Settings, action: str) -> int:
+    from opsmind.generation.cache import AnswerCache
+
+    cache = AnswerCache(settings.answer_cache_path, namespace="")
+    if action == "clear":
+        print(f"Deleted {cache.clear()} saved answer(s) from {cache.path}.")
+    else:
+        state = "on" if settings.answer_cache else "off"
+        print(f"{cache.count()} saved answer(s) in {cache.path} (answer cache is {state}).")
+    return 0
+
+
 def run_eval(
     settings: Settings,
     questions_path: Path,
@@ -166,7 +184,8 @@ def run_eval(
     from opsmind.retrieval.embeddings import MODEL_NAME, MODEL_REVISION
 
     questions = load_questions(questions_path, split=split)[:limit]
-    loaded = load_answer_service(settings, top_k)
+    # Never reuse saved answers here: the evaluation measures the model.
+    loaded = load_answer_service(settings, top_k, use_cache=False)
     if loaded is None:
         return 1
     service, generator = loaded
@@ -187,6 +206,9 @@ def run_eval(
             system_prompt(settings.answer_style).encode()
         ).hexdigest(),
         "embedding_model": f"{MODEL_NAME}@{MODEL_REVISION}",
+        "evidence_passages": settings.evidence_passages,
+        "evidence_min_score": settings.evidence_min_score,
+        "answer_cache": False,
     }
     print(
         f"Evaluating {len(questions)} question(s) with {settings.ollama_model}, top {top_k}, "
@@ -244,14 +266,16 @@ def format_summary(summary: dict) -> str:
             f"  Correct behaviour     {part('correct_behaviour')}  "
             f"(answered {part('answerable_answered')}, refused {part('unanswerable_refused')})",
             f"  Required facts        {part('required_facts')}  "
-            f"(top passage alone: {part('baseline_required_facts')})",
+            f"(top passage alone: {part('baseline_required_facts')}; "
+            f"passages shown first: {part('evidence_required_facts')})",
             f"  Forbidden claims      {summary['forbidden_claims']}",
             f"  Supported citations   {part('supported_citations')}  "
             f"(sentences without a citation: {summary['uncited_sentences']})",
             f"  Right section found   first: {part('retrieval_hit_at_1')}, "
             f"anywhere in the passages: {part('retrieval_hit_at_k')}",
             f"  Time per question     median {summary['seconds_median']} s, "
-            f"max {summary['seconds_max']} s",
+            f"max {summary['seconds_max']} s "
+            f"(passages shown after median {summary['search_seconds_median']} s)",
         ]
     )
 
@@ -266,9 +290,12 @@ def _git_commit() -> str | None:
     return result.stdout.strip() or None
 
 
-def load_answer_service(settings: Settings, top_k: int):
+def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = True):
     """Open the index and load both models. Returns None if the index is empty."""
+    import json
+
     from opsmind.generation.answer import AnswerService
+    from opsmind.generation.cache import AnswerCache
     from opsmind.generation.ollama import OllamaGenerator
     from opsmind.retrieval.embeddings import Embedder
     from opsmind.retrieval.retriever import Retriever
@@ -286,20 +313,43 @@ def load_answer_service(settings: Settings, top_k: int):
         timeout_seconds=settings.ollama_timeout_seconds,
         keep_alive=settings.ollama_keep_alive,
     )
+    cache = None
+    if use_cache and settings.answer_cache:
+        # Saved answers are reused only for this exact model and these settings.
+        namespace = json.dumps(
+            {
+                "model": settings.ollama_model,
+                **generator.decoding_settings(settings.answer_max_tokens),
+            },
+            sort_keys=True,
+        )
+        cache = AnswerCache(settings.answer_cache_path, namespace=namespace)
     service = AnswerService(
         Retriever(store, embedder),
         generator,
         top_k=top_k,
         max_tokens=settings.answer_max_tokens,
         style=settings.answer_style,
+        evidence_passages=settings.evidence_passages,
+        evidence_min_score=settings.evidence_min_score,
+        cache=cache,
     )
     return service, generator
 
 
 def ask_and_print(service, question: str, *, echo_question: bool = True) -> None:
-    """Answer one question, printing the answer word by word as the model writes it."""
+    """Answer one question: show the best passages at once, then the answer as it is written."""
     started = perf_counter()
     first_text_at: list[float] = []
+
+    def show_evidence(evidence, seconds: float) -> None:
+        if evidence:
+            print(f"Policy text (found in {seconds:.2f} s):")
+            for source in evidence:
+                print(format_hit(source.hit, label=source.label))
+        else:
+            print(f"Policy text: no passage closely matches this question ({seconds:.2f} s).\n")
+        print(f"Answer:\n{INDENT}", end="", flush=True)
 
     def show(piece: str) -> None:
         if not first_text_at:
@@ -308,8 +358,7 @@ def ask_and_print(service, question: str, *, echo_question: bool = True) -> None
 
     if echo_question:
         print(f"Question: {question}\n")
-    print(f"Answer:\n{INDENT}", end="", flush=True)
-    answer = service.answer(question, on_text=show)
+    answer = service.answer(question, on_text=show, on_evidence=show_evidence)
     total = perf_counter() - started
     if answer.generation is None:
         print(answer.text, end="")
@@ -324,18 +373,28 @@ def ask_and_print(service, question: str, *, echo_question: bool = True) -> None
     if answer.unsupported_sentences:
         print()
     print(f"Status: {answer.status.value} ({STATUS_NOTES[answer.status.value]})")
-    if answer.generation is not None:
-        g = answer.generation
+    g = answer.generation
+    if g is not None and answer.from_cache:
+        print(
+            f"Time: {total:.2f} s in total | answer reused from an earlier identical question "
+            f"(it first took {g.seconds:.1f} s; {g.model})"
+        )
+    elif g is not None:
         first = f"first words after {first_text_at[0]:.1f} s | " if first_text_at else ""
         print(
-            f"Time: {total:.1f} s in total | {first}model: loading {g.load_seconds:.1f} s, "
+            f"Time: {total:.1f} s in total | passages after {answer.search_seconds:.2f} s | "
+            f"{first}model: loading {g.load_seconds:.1f} s, "
             f"reading {g.prompt_tokens} tokens {g.prompt_seconds:.1f} s, "
             f"writing {g.output_tokens} tokens {g.output_seconds:.1f} s ({g.model})"
         )
     print("\nSources given to the model:")
+    shown = {source.label for source in answer.evidence}
     for source in answer.sources:
         mark = "cited" if source.label in answer.cited_labels else "not cited"
-        print(format_hit(source.hit, label=f"{source.label}, {mark}"))
+        if source.label in shown:
+            print(format_hit(source.hit, label=f"{source.label}, {mark}", body=False))
+        else:
+            print(format_hit(source.hit, label=f"{source.label}, {mark}"))
 
 
 def open_store(settings: Settings):
@@ -350,14 +409,15 @@ def open_store(settings: Settings):
     )
 
 
-def format_hit(hit: SearchHit, *, label: str | None = None) -> str:
+def format_hit(hit: SearchHit, *, label: str | None = None, body: bool = True) -> str:
     chunk = hit.chunk
     header = (
         f"[{label or hit.rank}] score {hit.score:.3f} | {chunk.document_id} v{chunk.version} "
         f"| {chunk.section}"
     )
-    body = textwrap.indent(chunk.text.strip(), INDENT)
-    return f"{header}\n{body}\n"
+    if not body:
+        return f"{header} (shown above)"
+    return f"{header}\n{textwrap.indent(chunk.text.strip(), INDENT)}\n"
 
 
 if __name__ == "__main__":

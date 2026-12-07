@@ -31,6 +31,7 @@ logs/
 
 # ---- Vector index and model files (large, rebuildable) ----
 data/index/
+data/cache/
 chroma_db/
 models/
 *.safetensors

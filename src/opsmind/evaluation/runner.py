@@ -27,6 +27,7 @@ class QuestionResult:
     prompt_tokens: int
     output_tokens: int
     error: str | None = None
+    search_seconds: float = 0.0  # until the passages could be shown
 
 
 def run_evaluation(
@@ -56,6 +57,7 @@ def run_evaluation(
                 model_seconds=g.seconds if g else 0.0,
                 prompt_tokens=g.prompt_tokens if g else 0,
                 output_tokens=g.output_tokens if g else 0,
+                search_seconds=reply.search_seconds,
             )
         results.append(result)
         if progress:
@@ -109,6 +111,9 @@ def summarize(questions: Sequence[EvalQuestion], results: Sequence[QuestionResul
         "baseline_required_facts": _fraction(
             sum(len(r.score.baseline_facts_found) for r in answerable), facts_total
         ),
+        "evidence_required_facts": _fraction(
+            sum(len(r.score.evidence_facts_found) for r in answerable), facts_total
+        ),
         "forbidden_claims": sum(len(r.score.forbidden_found) for r in results),
         "supported_citations": _fraction(sum(c.supported for c in citations), len(citations)),
         "uncited_sentences": sum(len(r.score.uncited_sentences) for r in results),
@@ -120,7 +125,14 @@ def summarize(questions: Sequence[EvalQuestion], results: Sequence[QuestionResul
         ),
         "seconds_median": round(statistics.median(timed), 2) if timed else None,
         "seconds_max": round(max(timed), 2) if timed else None,
+        "search_seconds_median": (
+            round(statistics.median(searched), 3) if (searched := _searched(results)) else None
+        ),
     }
+
+
+def _searched(results: Sequence[QuestionResult]) -> list[float]:
+    return [r.search_seconds for r in results if not r.error]
 
 
 def _fraction(found: int, total: int) -> dict:
