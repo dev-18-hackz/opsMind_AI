@@ -189,13 +189,24 @@ Last updated: 2026-12-07.
   `ollama stop <model>` before switching (2.6 GB free memory).
 - qwen2.5:3b baseline done: 10/13 passed in both runs (details in
   PROGRESS.md).
-- Step 26 written to the project (pending Tushar's run and commit):
-  `generation/attribution.py`, `answer_style` setting (default
-  `opsmind_cites`), refusals by meaning, `partly_supported`/`unsupported`
-  statuses. Offline preview: 1.5B reaches 10/13 like 3B. Next: real eval
-  runs of both models with the new prompt (two each).
-- After that: instant evidence display, answer cache, more documents and
-  questions (30+, with a held-out split), then FastAPI.
+- Done (Step 26, commit `57265ca`): `generation/attribution.py`,
+  `answer_style` setting (default `opsmind_cites`: plain prompt, OpsMind
+  attaches citations), refusals by meaning, `partly_supported`/`unsupported`
+  statuses. Real runs (temporary PC): 1.5B 8/13 three times, 3B 10/13 and
+  11/13; after two scoring fixes (Step 26b) 1.5B 9/13, 3B 12/13.
+- Step 26b written to the project (pending commit): plural/third-person
+  matching in attribution (`base_form`), negation-aware leave-009 forbidden
+  pattern. 200 fast tests.
+- Known limit: word-overlap attribution cannot detect contradiction. 1.5B's
+  "Yes, you receive the full 20 days" got [S1] as "supported" (overlap 0.7).
+  Only the eval's forbidden patterns catch it; users see no warning.
+  Candidate fix: a small entailment (NLI) check per sentence, measured.
+- Recommended default: qwen2.5:3b (quality); 1.5B is about twice as fast but
+  drops conditions (HR approval, team coverage) and gave the wrong leave-009
+  answer. Remaining shared failure: leave-007 omits "based on team coverage"
+  (passed with the old `model_cites` prompt).
+- Next: instant evidence display, answer cache, contradiction check, more
+  documents and questions (30+, with a held-out split), then FastAPI.
 - Goal set by Tushar: fast and reliable on slow laptops too. Honest framing:
   the legacy "~3 s" was a Colab T4 GPU on six questions; new claims must
   state hardware and question set. Server deployment (Phase 4/7) is the

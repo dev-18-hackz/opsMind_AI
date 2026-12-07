@@ -3,6 +3,7 @@ import pytest
 from opsmind.generation.attribution import (
     AttributedSentence,
     attribute,
+    base_form,
     render,
     strip_model_citations,
 )
@@ -42,6 +43,36 @@ def test_on_a_tie_the_higher_ranked_source_wins():
 def test_sentence_below_the_threshold_gets_no_source():
     (sentence,) = attribute("Therefore you cannot use them in June.", [("S1", CARRY)])
     assert sentence.label is None and sentence.needs_source
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("applies", "apply"),
+        ("contractors", "contractor"),
+        ("days", "day"),
+        ("expires", "expire"),
+        ("process", "process"),
+        ("status", "status"),
+        ("this", "this"),
+        ("bus", "bus"),
+    ],
+)
+def test_base_form(word, expected):
+    assert base_form(word) == expected
+
+
+def test_singular_and_plural_forms_match():
+    # Real case (qwen2.5:1.5b): marked unsupported because "apply"/"contractors" did not
+    # match "applies"/"Contractor" in the scope section.
+    scope = (
+        "1. Scope\nThis policy applies to permanent full-time employees of fictional Nexora "
+        "Technologies. Contractor leave arrangements are outside this policy's scope."
+    )
+    (sentence,) = attribute(
+        "No, this annual leave policy does not apply to contractors.", [("S1", scope)]
+    )
+    assert sentence.label == "S1"
 
 
 def test_sentence_without_content_words_needs_no_source():

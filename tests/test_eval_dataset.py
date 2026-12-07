@@ -98,3 +98,17 @@ def test_broken_json_names_the_line(tmp_path):
     path.write_text(json.dumps(VALID) + "\n{not json\n", encoding="utf-8")
     with pytest.raises(ValueError, match="line 2: not valid JSON"):
         load_questions(path)
+
+
+@pytest.mark.parametrize(
+    ("answer", "forbidden"),
+    [
+        ("Yes, you receive the full 20 days of annual leave for the calendar year.", True),
+        ("You are eligible for the full 20 days, prorated.", True),
+        ("Since you joined in July, you would not get the full 20 days this year.", False),
+        ("No, you won't receive the full 20 days; it is prorated.", False),
+    ],
+)
+def test_leave_009_forbidden_claim_respects_negation(answer, forbidden):
+    (question,) = [q for q in load_questions(QUESTIONS_FILE) if q.id == "leave-009"]
+    assert bool(facts_present(question.forbidden, answer)) is forbidden

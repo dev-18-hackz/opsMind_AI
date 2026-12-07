@@ -3,6 +3,47 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-07 — Step 26 measured; Step 26b scoring fixes
+
+Step 26 checks on the temporary PC: `ruff` clean, `pytest` 187 passed,
+10 deselected; commit `57265ca`, pushed.
+
+Real runs with the new default style (`opsmind_cites`, plain prompt):
+
+| Model | Runs | Passed (as reported) | Passed after Step 26b re-score | Median time per question |
+| --- | --- | --- | --- | --- |
+| qwen2.5:1.5b | 3 | 8/13, 8/13, 8/13 | 9/13 (all three) | 4.4 s (first run), 2.8 s, 3.0 s |
+| qwen2.5:3b | 2 | 10/13, 11/13 | 12/13, 12/13 | 7.2 s (first run), 4.5 s |
+
+- 1.5B answers were word-for-word identical across the three runs (the old
+  prompt varied between runs).
+- 3B now passes leave-001 (HR-approval exception) and leave-003 (team
+  coverage), which it missed with the old prompt. Both models now miss
+  "based on team coverage" in leave-007, which passed before.
+- The offline preview (1.5B 10/13) was too optimistic: with the new prompt
+  1.5B drops conditions (leave-001, -003, -007).
+
+Two scoring problems found by reading the answers (Step 26b, written to the
+project, 200 fast tests):
+
+- leave-010: "No, this annual leave policy does not apply to contractors."
+  was marked `unsupported`: "apply"/"contractors" did not match
+  "applies"/"Contractor" (overlap 0.4). Attribution now compares simple base
+  forms (`base_form`: "-ies" -> "y", single trailing "s").
+- leave-009: 3B's correct "you would not get the full 20 days" matched the
+  forbidden pattern. The pattern now ignores the phrase after "not", "n't" or
+  "never". Recorded in `evals/README.md`.
+
+Real limitation found: 1.5B answered leave-009 "Yes, you receive the full 20
+days ... [S1]" and attribution marked it supported (overlap 0.7). Word
+overlap shows a sentence uses the passage's words, not that it agrees with
+it. Only the evaluation's forbidden pattern caught this; a user would see a
+cited wrong answer.
+
+Recommendation: keep qwen2.5:3b as the default for correctness; next work on
+speed that does not cost accuracy (instant evidence display, answer cache)
+and a contradiction check.
+
 ## 2026-12-07 — qwen2.5:3b baseline; Step 26: OpsMind attaches citations
 
 qwen2.5:3b, two runs (temporary PC, `model_cites` style, strict PASS):

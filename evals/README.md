@@ -38,3 +38,7 @@ so far come from one synthetic document; results on them are not evidence of gen
   (qwen2.5:3b said "You are eligible for the full 20 days ... prorated" and the old pattern missed
   it). leave-008 no longer requires "through the HR portal": the question asks only how far in
   advance.
+- 2026-12-07 (later): leave-009's forbidden pattern no longer matches a negated phrase ("you
+  would not get the full 20 days" is the correct answer, and qwen2.5:3b was marked as making the
+  forbidden claim). The pattern now skips "get / receive ... the full" after "not", "n't" or
+  "never".
