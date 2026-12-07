@@ -91,8 +91,9 @@ class FakeAnswerService:
         self.questions.append(question)
         if question == "break":
             raise ValueError("The question must not be empty.")
-        on_text("Twenty days ")
-        on_text("[S1].")
+        if on_text is not None:
+            on_text("Twenty days ")
+            on_text("[S1].")
         chunk = Chunk("D:1:0", "D", "1", "2. Entitlement", 0, 0, 10, "Twenty days.")
         source = LabelledSource("S1", SearchHit(chunk, 0.8, 1))
         generation = Generation("Twenty days [S1].", "fake-model", 300, 5, 2.0, False)
@@ -144,3 +145,29 @@ def test_chat_keeps_going_after_a_failed_question(fake_service, capsys):
     cli.run_chat(get_settings(), 3, read_line=lambda prompt: next(replies))
     assert service.questions == ["break", "How many days?"]
     assert "Error: The question must not be empty." in capsys.readouterr().err
+
+
+def test_eval_scores_questions_and_saves_a_report(fake_service, tmp_path, capsys):
+    import json
+
+    questions = tmp_path / "questions.jsonl"
+    record = {
+        "id": "days",
+        "question": "How many days?",
+        "answerable": True,
+        "split": "development",
+        "expected_sections": ["2. Entitlement"],
+        "required_facts": [{"name": "20 days", "all_of": ["twenty days"]}],
+    }
+    questions.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    _, generator = fake_service
+    generator.decoding_settings = lambda max_tokens: {"num_predict": max_tokens}
+
+    exit_code = cli.run_eval(get_settings(), questions, None, 3, None, out_root=tmp_path / "out")
+
+    assert exit_code == 0
+    output = capsys.readouterr().out
+    assert "[1/1] ok   days answered | facts 1/1" in output
+    assert "Required facts        1/1" in output
+    reports = list((tmp_path / "out").iterdir())
+    assert len(reports) == 1 and (reports[0] / "summary.json").exists()

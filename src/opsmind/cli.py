@@ -6,11 +6,16 @@ everything loaded so that follow-up questions start immediately.
 """
 
 import argparse
+import hashlib
+import subprocess
 import sys
 import textwrap
 from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
 from time import perf_counter
 
+from opsmind import __version__
 from opsmind.config import Settings, get_settings
 from opsmind.models import SearchHit
 
@@ -41,6 +46,15 @@ def main(argv: list[str] | None = None) -> int:
         "chat", help="Ask several questions; models stay loaded between them."
     )
     chat.add_argument("--top-k", type=int, help="How many passages to give the model.")
+    evaluate = commands.add_parser("eval", help="Score answers to the evaluation questions.")
+    evaluate.add_argument(
+        "--questions", type=Path, default=Path("evals/questions.jsonl"), help="Question file."
+    )
+    evaluate.add_argument("--split", choices=["development", "held_out"], help="Only this split.")
+    evaluate.add_argument("--top-k", type=int, help="How many passages to give the model.")
+    evaluate.add_argument(
+        "--limit", type=int, help="Only the first N questions, for a quick check."
+    )
     args = parser.parse_args(argv)
 
     from opsmind.generation.base import GenerationError
@@ -54,6 +68,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_search(settings, args.question, top_k)
         if args.command == "ask":
             return run_ask(settings, args.question, top_k)
+        if args.command == "eval":
+            return run_eval(settings, args.questions, args.split, top_k, args.limit)
         return run_chat(settings, top_k)
     except (ValueError, FileNotFoundError, NotADirectoryError, GenerationError) as error:
         print(f"Error: {error}", file=sys.stderr)
@@ -132,6 +148,110 @@ def run_chat(settings: Settings, top_k: int, read_line: Callable[[str], str] = i
     finally:
         generator.close()
     return 0
+
+
+def run_eval(
+    settings: Settings,
+    questions_path: Path,
+    split: str | None,
+    top_k: int,
+    limit: int | None,
+    out_root: Path = Path("artifacts/evals"),
+) -> int:
+    from opsmind.evaluation.dataset import load_questions
+    from opsmind.evaluation.runner import file_sha256, run_evaluation, summarize, write_report
+    from opsmind.generation.answer import SYSTEM_PROMPT
+    from opsmind.retrieval.embeddings import MODEL_NAME, MODEL_REVISION
+
+    questions = load_questions(questions_path, split=split)[:limit]
+    loaded = load_answer_service(settings, top_k)
+    if loaded is None:
+        return 1
+    service, generator = loaded
+    run_info = {
+        "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "opsmind_version": __version__,
+        "git_commit": _git_commit(),
+        "questions_file": str(questions_path),
+        "questions_sha256": file_sha256(questions_path),
+        "split": split,
+        "limit": limit,
+        "top_k": top_k,
+        "answer_model": settings.ollama_model,
+        "decoding": generator.decoding_settings(settings.answer_max_tokens),
+        "keep_alive": settings.ollama_keep_alive,
+        "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+        "embedding_model": f"{MODEL_NAME}@{MODEL_REVISION}",
+    }
+    print(f"Evaluating {len(questions)} question(s) with {settings.ollama_model}, top {top_k} ...")
+
+    def show(number: int, total: int, result) -> None:
+        print(f"[{number}/{total}] {format_result_line(result)}", flush=True)
+
+    try:
+        generator.preload()
+        results = run_evaluation(questions, service.answer, progress=show)
+    finally:
+        generator.close()
+    summary = summarize(questions, results)
+    folder = write_report(results, summary, run_info, out_root)
+    print()
+    print(format_summary(summary))
+    print(f"\nSaved results to {folder}")
+    return 0
+
+
+def format_result_line(result) -> str:
+    if result.error:
+        return f"{result.id} ERROR {result.error}"
+    score = result.score
+    mark = "ok  " if score.behaviour_correct else "FAIL"
+    parts = [f"{mark} {result.id} {result.status}"]
+    if result.answerable:
+        found = len(score.facts_found)
+        parts.append(f"facts {found}/{found + len(score.facts_missing)}")
+    if score.citations:
+        supported = sum(c.supported for c in score.citations)
+        parts.append(f"citations {supported}/{len(score.citations)} supported")
+    if score.forbidden_found:
+        parts.append(f"FORBIDDEN: {', '.join(score.forbidden_found)}")
+    if score.facts_missing and result.answerable:
+        parts.append(f"missing: {', '.join(score.facts_missing)}")
+    parts.append(f"{result.seconds:.1f} s")
+    return " | ".join(parts)
+
+
+def format_summary(summary: dict) -> str:
+    def part(key: str) -> str:
+        value = summary[key]
+        return f"{value['found']}/{value['total']}" if value["total"] else "n/a"
+
+    return "\n".join(
+        [
+            f"Summary of {summary['questions']} question(s), {summary['errors']} error(s):",
+            f"  Correct behaviour     {part('correct_behaviour')}  "
+            f"(answered {part('answerable_answered')}, refused {part('unanswerable_refused')})",
+            f"  Required facts        {part('required_facts')}  "
+            f"(top passage alone: {part('baseline_required_facts')})",
+            f"  Forbidden claims      {summary['forbidden_claims']}",
+            f"  Supported citations   {part('supported_citations')}  "
+            f"(sentences without a citation: {summary['uncited_sentences']})",
+            f"  Right section found   first: {part('retrieval_hit_at_1')}, "
+            f"anywhere in the passages: {part('retrieval_hit_at_k')}",
+            f"  Time per question     median {summary['seconds_median']} s, "
+            f"max {summary['seconds_max']} s",
+        ]
+    )
+
+
+def _git_commit() -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return result.stdout.strip() or None
 
 
 def load_answer_service(settings: Settings, top_k: int):
