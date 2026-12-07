@@ -43,6 +43,12 @@ deployed. Documents are indexed for retrieval; no LLM is trained.
   (2 GB, 2018 driver; too old for Ollama). Ollama runs CPU-only here, so
   1.5B-3B models are the realistic choice; 7B-class models are likely too slow
   and too tight on RAM. Measure speed before deciding.
+- Temporary office PC from 2026-12-07 (the i5-14400F PC was faulty; IT will
+  replace it; device name still `vizva-pc`): Intel i7-8665U (2019 low-power
+  laptop CPU, 4 cores / 8 threads), 16 GB DDR4-2400 single slot with only
+  ~2.6 GB free, Intel UHD 620. Ollama qwen2.5:3b here: 6.1 tok/s writing,
+  26 tok/s reading. Timings from this PC are not comparable with others;
+  use `OPSMIND_OLLAMA_MODEL=qwen2.5:1.5b` in `.env` if answers are too slow.
 - Personal laptop: HP Omen 16 (1096tx), Intel Core i7-14650HX (user said
   "i5"; the 14650HX is sold as an i7), 16 GB RAM, NVIDIA RTX 4060 Laptop GPU
   (8 GB VRAM expected; confirm). Can run 7B-8B models fully on the GPU, so it
@@ -166,8 +172,14 @@ Last updated: 2026-12-07.
 - Since Step 23, Claude writes changed files directly into the project via
   the desktop link (after testing them in its sandbox mirror of the repo);
   Tushar reviews the diff in VS Code Source Control, runs checks, commits.
+- Done (Step 24, 2026-12-07): `opsmind chat` (models loaded once, Ollama
+  model preloaded), streamed answers with "first words after" timing, Ollama
+  `keep_alive` (setting `ollama_keep_alive`, default 30m), timing breakdown
+  (load / read / write) in `Generation`, embedding model loaded from the
+  local copy first (no internet check, no progress bar or HF warning).
+  130 fast tests pass; 10 deselected. Commit `7b4afc5`.
 - The laptop was not set up over the weekend; Step 22 (below) still pending.
-- Recommended next step (Step 24): an evaluation runner (`opsmind eval`)
+- Recommended next step (Step 25): an evaluation runner (`opsmind eval`)
   that reads `evals/questions.jsonl` (port from legacy: required_facts,
   forbidden_claims, dataset_split), records status, required-fact coverage,
   per-sentence citation checks and timing to `artifacts/`, and compares with

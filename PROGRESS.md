@@ -3,6 +3,47 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-07 — Speed: chat session, streaming, keep-alive
+
+Done:
+
+- `opsmind chat`: loads the search model and index once, warms up the
+  embedder, preloads the Ollama model, then answers questions until an empty
+  line. A failed question prints an error and the chat continues.
+- Answers stream word by word (`on_text` callback through `AnswerService`
+  and `OllamaGenerator`, Ollama's line-by-line JSON stream).
+- Ollama `keep_alive` sent with every request (setting `ollama_keep_alive`,
+  default 30m; Ollama's own default is 5m).
+- `Generation` now reports load / reading / writing seconds; the CLI prints
+  "first words after" and the breakdown.
+- `Embedder.load` tries the local copy first (no Hugging Face request, no
+  warning), downloads only if missing; progress bar switched off.
+- 15 new fast tests (streaming, errors mid-stream, preload, keep-alive,
+  cache-first loading with stand-in libraries, chat loop with fakes).
+
+Verified:
+
+- `pytest`: 130 passed, 10 deselected. `pytest -m ollama`: 2 passed.
+- `ollama ps`: model kept loaded ("25 minutes from now"), context 4096.
+- Commit `7b4afc5`, pushed.
+
+Timings in `opsmind chat` (temporary PC, see below; qwen2.5:3b):
+
+| Question | First words | Reading | Writing | Total |
+| --- | --- | --- | --- | --- |
+| Annual leave days | 15.1 s | 393 tokens, 13.0 s | 20 tokens, 3.4 s | 18.5 s |
+| Unused holiday days | 2.9 s | 393 tokens, 0.9 s (prompt cache) | 46 tokens, 8.1 s | 11.1 s |
+| Public holidays | 6.9 s | 374 tokens, 4.9 s | 18 tokens, 3.1 s | 10.0 s |
+
+- Question 2 had the same three passages in the same order as question 1,
+  so Ollama reused its cached reading of the prompt (0.9 s instead of 13 s).
+- These runs were on a temporary office PC (i7-8665U, 4 cores, DDR4-2400,
+  2.6 GB free memory), not the i5-14400F used on 2026-12-04. Plain
+  `ollama run` with Friday's 42-token prompt gave 6.1 tok/s writing and
+  26 tok/s reading (Friday: 10.9 and 129), so the slowdown is the hardware,
+  not OpsMind. The plain `ollama run` answer (no passages) again
+  misdescribed carry-forward, a reminder of why passages are required.
+
 ## 2026-12-07 — Cited answers: `opsmind ask` (office PC, qwen2.5:3b)
 
 Done:
