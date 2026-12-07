@@ -52,6 +52,7 @@ def test_summary_counts():
     summary = summarize(questions, run_evaluation(questions, fake_answer))
     assert summary["questions"] == 3
     assert summary["errors"] == 1
+    assert summary["passed"] == {"found": 2, "total": 3, "rate": 0.667}
     assert summary["correct_behaviour"] == {"found": 2, "total": 3, "rate": 0.667}
     assert summary["required_facts"]["found"] == 1
     assert summary["baseline_required_facts"]["found"] == 1

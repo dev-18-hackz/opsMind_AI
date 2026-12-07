@@ -179,12 +179,22 @@ Last updated: 2026-12-07.
   local copy first (no internet check, no progress bar or HF warning).
   130 fast tests pass; 10 deselected. Commit `7b4afc5`.
 - The laptop was not set up over the weekend; Step 22 (below) still pending.
-- Recommended next step (Step 25): an evaluation runner (`opsmind eval`)
-  that reads `evals/questions.jsonl` (port from legacy: required_facts,
-  forbidden_claims, dataset_split), records status, required-fact coverage,
-  per-sentence citation checks and timing to `artifacts/`, and compares with
-  a no-LLM baseline (top passage). Then grow the question set to 30+ over
-  several documents before changing prompts or models.
+- Done (Step 25): `opsmind eval` with 13 questions (`evals/questions.jsonl`,
+  regex facts), scoring in `src/opsmind/evaluation/`. Commit `7b4680f`.
+  Strict PASS measure added afterwards (160 tests). First qwen2.5:1.5b
+  results in PROGRESS.md: facts mostly right, citation format poor, one
+  invented calculation, run-to-run variation.
+- `.env` on the temporary PC sets `OPSMIND_OLLAMA_MODEL=qwen2.5:1.5b`.
+  Use `$env:OPSMIND_OLLAMA_MODEL = "..."` for one-off runs (beats `.env`);
+  `ollama stop <model>` before switching (2.6 GB free memory).
+- Next: qwen2.5:3b baseline (two eval runs). Then Step 26: OpsMind attaches
+  verified citations itself, shorter prompt, refusals recognised by meaning;
+  compare both models before and after. Later: instant evidence display,
+  answer cache, more documents and questions (30+, with a held-out split).
+- Goal set by Tushar: fast and reliable on slow laptops too. Honest framing:
+  the legacy "~3 s" was a Colab T4 GPU on six questions; new claims must
+  state hardware and question set. Server deployment (Phase 4/7) is the
+  real fix for slow end-user machines.
 - Decision (2026-12-04): no Docker until Phase 7. The venv is enough for
   development; Docker Desktop on Windows needs WSL2 and memory that Ollama
   needs, and GPU passthrough adds setup. Ollama runs natively on Windows.

@@ -167,7 +167,8 @@ def test_eval_scores_questions_and_saves_a_report(fake_service, tmp_path, capsys
 
     assert exit_code == 0
     output = capsys.readouterr().out
-    assert "[1/1] ok   days answered | facts 1/1" in output
+    assert "[1/1] PASS days answered | facts 1/1" in output
+    assert "Passed                1/1" in output
     assert "Required facts        1/1" in output
     reports = list((tmp_path / "out").iterdir())
     assert len(reports) == 1 and (reports[0] / "summary.json").exists()

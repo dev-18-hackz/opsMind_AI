@@ -43,6 +43,11 @@ class Score:
     expected_section_rank: int | None
     baseline_facts_found: tuple[str, ...]
 
+    @property
+    def passed(self) -> bool:
+        """Right behaviour, every required fact, and no forbidden claim."""
+        return self.behaviour_correct and not self.facts_missing and not self.forbidden_found
+
 
 def facts_present(facts: tuple[Fact, ...], text: str) -> tuple[str, ...]:
     return tuple(fact.name for fact in facts if fact.found_in(text))

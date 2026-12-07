@@ -3,6 +3,66 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-07 — Evaluation runner: `opsmind eval`; first results (qwen2.5:1.5b)
+
+Done:
+
+- `evals/questions.jsonl`: 13 questions on the Nexora policy (legacy 6
+  plus 7 new); 9 answerable, 4 to be refused. Required facts and forbidden
+  claims written as case-insensitive regular expressions (`all_of`).
+  `evals/README.md` explains the format and the scores.
+- `src/opsmind/evaluation/`: `dataset.py` (validated loading, errors name the
+  line and field), `scoring.py` (behaviour, facts, forbidden claims,
+  per-sentence citation support by word overlap >= 0.5, retrieval rank,
+  no-LLM baseline = facts in the top passage), `runner.py` (runs all
+  questions, a failure does not stop the run, summary, report to
+  `artifacts/evals/<UTC time>/` with model, decoding, prompt and question-file
+  hashes, git commit).
+- A test checks that every reference answer passes its own patterns.
+- `opsmind eval [--questions] [--split] [--top-k] [--limit]`.
+- After the first runs: a stricter **PASS** (right behaviour, all required
+  facts, no forbidden claim) added, because leave-009 got `ok` while making
+  a forbidden claim.
+
+Verified: `pytest` 159 passed, 10 deselected; commit `7b4680f`, pushed.
+PASS measure: 160 passed (pending commit).
+
+Two runs with qwen2.5:1.5b (both runs used 1.5B because `.env` set it;
+temporary i7-8665U PC):
+
+| Measure | Run 1 | Run 2 |
+| --- | --- | --- |
+| Passed (strict, re-scored) | 6/13 | not re-scored |
+| Correct behaviour | 8/13 (answered 7/9, refused 1/4) | 6/13 (5/9, 1/4) |
+| Required facts | 15/17 (top passage alone 14/17) | 15/17 (14/17) |
+| Forbidden claims | 1 | 1 |
+| Supported citations | 9/9; 6 uncited sentences | 7/7; 8 uncited |
+| Retrieval: right section first / in top 3 | 11/12 / 12/12 | same |
+| Time per question | median 7.0 s, max 10.6 s | median 4.4 s, max 10.1 s |
+
+Findings from reading every answer:
+
+- The model usually knows the facts; the main failures are citation
+  format: no citation (leave-001), "According to source S1" (leave-008),
+  "[Source 1]" (leave-011), "[No] [S1]" brackets (leave-003, leave-010).
+- leave-005 and leave-012 were correct refusals in different words ("do not
+  specify sick leave entitlement") and counted as `answered` because only the
+  exact sentence counts as a refusal.
+- leave-009 invented a calculation ("joined in July ... 9 months ... 15
+  days"); the policy gives no calculation and July leaves about 6 months.
+  Only the forbidden-claim check caught it.
+- Same settings (temperature 0, seed 0) gave different citations for
+  leave-010 and leave-013 between runs: single runs are not reliable; repeat.
+- Run 1 was slower because qwen2.5:3b was still loaded (keep-alive) and the
+  PC has 2.6 GB free memory; after `ollama stop`, median 4.4 s.
+- With 1.5B, the answers add little over the top passage (15 vs 14 of 17
+  required facts).
+
+Decision (proposed): let OpsMind attach verified citations itself (sentence
+to passage by word overlap) instead of asking the model to format them,
+shorten the prompt accordingly, and recognise refusals by meaning; measure
+before and after on both models. First: a qwen2.5:3b baseline, run twice.
+
 ## 2026-12-07 — Speed: chat session, streaming, keep-alive
 
 Done:

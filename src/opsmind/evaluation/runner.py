@@ -94,6 +94,7 @@ def summarize(questions: Sequence[EvalQuestion], results: Sequence[QuestionResul
     return {
         "questions": len(results),
         "errors": sum(1 for r in results if r.error),
+        "passed": _fraction(sum(r.score.passed for r in results), len(results)),
         "correct_behaviour": _fraction(
             sum(r.score.behaviour_correct for r in results), len(results)
         ),

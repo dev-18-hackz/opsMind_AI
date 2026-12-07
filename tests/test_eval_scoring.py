@@ -95,6 +95,7 @@ def test_scores_the_real_carry_forward_answer_like_the_manual_review():
     assert len(score.uncited_sentences) == 1
     assert [(c.label, c.supported) for c in score.citations] == [("S1", False), ("S2", True)]
     assert score.expected_section_rank == 2
+    assert not score.passed  # one required fact is missing
 
 
 def test_baseline_is_the_top_passage_alone():
@@ -126,3 +127,14 @@ def test_refusing_an_answerable_question_is_wrong_behaviour():
 def test_unanswerable_questions_must_be_refused(status, correct):
     question = EvalQuestion("q", "Sick leave?", False, (), (), (), "development")
     assert score_answer(question, make_answer("text", status)).behaviour_correct is correct
+
+
+def test_an_answer_with_a_forbidden_claim_does_not_pass_even_with_all_facts():
+    text = (
+        "Carry-forward always requires HR approval: up to 5 days, expiring 31 March, "
+        "with exceptions approved by HR [S2]."
+    )
+    score = score_answer(CARRY_QUESTION, make_answer(text))
+    assert score.behaviour_correct and not score.facts_missing
+    assert score.forbidden_found == ("always needs approval",)
+    assert not score.passed

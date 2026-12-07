@@ -205,8 +205,10 @@ def format_result_line(result) -> str:
     if result.error:
         return f"{result.id} ERROR {result.error}"
     score = result.score
-    mark = "ok  " if score.behaviour_correct else "FAIL"
-    parts = [f"{mark} {result.id} {result.status}"]
+    mark = "PASS" if score.passed else "FAIL"
+    should = "answered" if result.answerable else "refused"
+    behaviour = "" if score.behaviour_correct else f" (should have {should})"
+    parts = [f"{mark} {result.id} {result.status}{behaviour}"]
     if result.answerable:
         found = len(score.facts_found)
         parts.append(f"facts {found}/{found + len(score.facts_missing)}")
@@ -229,6 +231,8 @@ def format_summary(summary: dict) -> str:
     return "\n".join(
         [
             f"Summary of {summary['questions']} question(s), {summary['errors']} error(s):",
+            f"  Passed                {part('passed')}  "
+            "(right behaviour, all required facts, no forbidden claim)",
             f"  Correct behaviour     {part('correct_behaviour')}  "
             f"(answered {part('answerable_answered')}, refused {part('unanswerable_refused')})",
             f"  Required facts        {part('required_facts')}  "
