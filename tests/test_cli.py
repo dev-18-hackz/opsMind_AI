@@ -56,3 +56,21 @@ def test_indexing_twice_rebuilds_instead_of_duplicating(isolated_settings, capsy
     output = capsys.readouterr().out
     assert "Removed the previous index" in output
     assert output.count("Indexed 6 sections") == 2
+
+
+def test_ask_needs_a_question(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["ask"])
+    assert "question" in capsys.readouterr().err
+
+
+@pytest.mark.ollama
+def test_index_then_ask(isolated_settings, capsys):
+    assert cli.main(["index"]) == 0
+    capsys.readouterr()
+
+    assert cli.main(["ask", "How many annual leave days do employees receive?"]) == 0
+    output = capsys.readouterr().out
+    assert "Answer:" in output
+    assert "Status: " in output
+    assert "[S1, " in output

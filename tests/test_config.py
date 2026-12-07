@@ -23,6 +23,10 @@ def test_defaults():
     assert settings.collection_name == "opsmind_chunks"
     assert settings.top_k == 3
     assert settings.model_cache_dir is None
+    assert settings.ollama_url == "http://localhost:11434"
+    assert settings.ollama_model == "qwen2.5:3b"
+    assert settings.ollama_context_tokens == 4096
+    assert settings.answer_max_tokens == 256
 
 
 def test_environment_variables_override_defaults(monkeypatch):
@@ -54,4 +58,16 @@ def test_invalid_top_k_is_rejected(monkeypatch, value):
 def test_too_short_collection_name_is_rejected(monkeypatch):
     monkeypatch.setenv("OPSMIND_COLLECTION_NAME", "ab")
     with pytest.raises(ValidationError, match="collection_name"):
+        Settings()
+
+
+def test_model_can_be_switched_without_code_changes(monkeypatch):
+    monkeypatch.setenv("OPSMIND_OLLAMA_MODEL", "qwen2.5:7b")
+    assert Settings().ollama_model == "qwen2.5:7b"
+
+
+@pytest.mark.parametrize("value", ["8", "5000"])
+def test_answer_length_limit_is_checked(monkeypatch, value):
+    monkeypatch.setenv("OPSMIND_ANSWER_MAX_TOKENS", value)
+    with pytest.raises(ValidationError, match="answer_max_tokens"):
         Settings()
