@@ -3,6 +3,58 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-07 — Cited answers: `opsmind ask` (office PC, qwen2.5:3b)
+
+Done:
+
+- `src/opsmind/generation/answer.py`: passages labelled S1..Sn in
+  `<source id=... document=... section=...>` blocks; system prompt with five
+  rules (sources only, cite every sentence, include limits/dates/conditions/
+  exceptions, exact not-covered sentence, at most four sentences);
+  citation parsing (`[S1]`, `[S1, S2]`, `[S2][S1]`, `[S1; S3]`); statuses
+  `answered`, `not_covered`, `no_sources`, `uncited`, `unknown_citation`,
+  `cut_off`; `AnswerService`.
+- Settings `ollama_url`, `ollama_model` (default qwen2.5:3b),
+  `ollama_context_tokens`, `ollama_timeout_seconds`, `answer_max_tokens`.
+- `opsmind ask "question" [--top-k N]` prints the answer, status, timing and
+  every source given to the model, marked cited / not cited.
+- Bug found in real use and fixed: the model answered unanswerable
+  questions with the not-covered sentence followed by `[S1]` (rule 2 asks
+  for a citation after every sentence), and the status check reported
+  `answered`. The sentence followed only by citations now counts as
+  `not_covered`; any other added text still does not. 4 tests added.
+
+Verified:
+
+- `pytest`: 115 passed, 10 deselected. `pytest -m ollama`: 2 passed.
+- Commits `d7777dc` (answers, ask) and `edc79c7` (not-covered fix), pushed.
+
+Manual review of five questions (one synthetic document, top 3 passages):
+
+| Question | Status | Facts | Citations | Time (total / model) |
+| --- | --- | --- | --- | --- |
+| Annual leave days | answered | Correct (20 days per calendar year) | Correct [S1] | 10.1 s / 8.0 s |
+| Keep unused holiday days | answered | Correct (max 5, expire 31 March); omits the HR-approval exception | One block [S1, S2] at the end; S1 (entitlement) does not support it; first sentence uncited | 8.8 s / 6.7 s |
+| Public holidays deducted | answered | Correct ("separate from the allowance"); does not say "no" explicitly | [S1, S2]; S2 (missing information) is irrelevant | 8.1 s / 6.1 s |
+| Sick leave | not_covered | Correct refusal | [S1] = missing-information section, appropriate | 16.4 s / 14.3 s |
+| Parking fee | not_covered | Correct refusal | [S1], acceptable | 8.1 s / 6.0 s |
+
+Findings:
+
+- 5 of 5 factually correct; no invented facts. Better than the legacy
+  project: the carry-forward condition is no longer wrong, and the
+  public-holiday question no longer fails.
+- Weaknesses: over-citation (2 of 3 answers cite an unrelated source),
+  citations grouped at the end instead of per sentence, one omitted
+  exception. The status check cannot detect over-citation; that needs a
+  sentence-level citation check in the evaluation step.
+- Even with the wrong section ranked first, the model found the
+  carry-forward answer in S2.
+- About 2 s of each run is loading the embedding model; a long-running
+  service (Phase 4) would load it once. The first question after a pause
+  is slower (16.4 s).
+- Five questions on one document are not evidence of general quality.
+
 ## 2026-12-04 — Ollama generator (end of day)
 
 Done:

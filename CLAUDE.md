@@ -91,9 +91,9 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 
 1. Foundation: repo, venv, tooling, CI. **Done.**
 2. Ingestion and retrieval, ported from the legacy code with tests. **Done.**
-3. Generation with Ollama. **In progress:** Ollama installed and measured;
-   `OllamaGenerator` done. Next: grounded answer step with citations and
-   `opsmind ask`, compared against a no-LLM baseline.
+3. Generation with Ollama. **Mostly done:** `OllamaGenerator`,
+   `AnswerService`, `opsmind ask`. Remaining: laptop GPU speed measurement.
+   (An evaluation runner is moved forward from Phase 5; see Current state.)
 4. FastAPI service.
 5. Evaluation set: 30+ questions across several documents.
 6. Web UI.
@@ -129,7 +129,7 @@ Planned stack: sentence-transformers MiniLM with a pinned revision, ChromaDB
 
 ## Current state
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-07.
 
 - Phase 1 complete; CI green.
 - Phase 2 complete. Modules: `models.py` (Document, Chunk, SearchHit),
@@ -157,12 +157,26 @@ Last updated: 2026-12-04.
   9 deselected (8 `integration`, 1 `ollama`). Latest commit `ca955eb`.
 - Pytest markers: `integration` (real embedding model) and `ollama` (needs
   the Ollama app running with `qwen2.5:3b`); both skipped by default.
-- Next session (weekend, personal laptop): Step 22 = laptop setup, then
-  Step 23 = grounded answer step: prompt with passages labelled [S1]..[Sn],
-  citation parsing that accepts `[S1, S2]`, an exact abstention sentence
-  when the passages do not answer, settings for `ollama_model` and
-  `ollama_url`, and an `opsmind ask` command. Compare against simply
-  showing the top passage (no-LLM baseline).
+- Done (Step 23, 2026-12-07, office PC): `generation/answer.py`
+  (`AnswerService`, statuses, citation parsing, `NOT_COVERED` sentence) and
+  `opsmind ask`. 115 fast tests pass; 10 deselected. Latest code commit
+  `edc79c7`. Manual review of 5 questions: all factually correct; weaknesses
+  are over-citation, citations grouped at the end, one omitted exception.
+  Details in PROGRESS.md. Answers take 8-16 s on the office PC.
+- Since Step 23, Claude writes changed files directly into the project via
+  the desktop link (after testing them in its sandbox mirror of the repo);
+  Tushar reviews the diff in VS Code Source Control, runs checks, commits.
+- The laptop was not set up over the weekend; Step 22 (below) still pending.
+- Recommended next step (Step 24): an evaluation runner (`opsmind eval`)
+  that reads `evals/questions.jsonl` (port from legacy: required_facts,
+  forbidden_claims, dataset_split), records status, required-fact coverage,
+  per-sentence citation checks and timing to `artifacts/`, and compares with
+  a no-LLM baseline (top passage). Then grow the question set to 30+ over
+  several documents before changing prompts or models.
+- Decision (2026-12-04): no Docker until Phase 7. The venv is enough for
+  development; Docker Desktop on Windows needs WSL2 and memory that Ollama
+  needs, and GPU passthrough adds setup. Ollama runs natively on Windows.
+  Already Docker-ready: env-var settings, LF line endings, Linux CI.
 - Testing pattern: fake model objects for fast tests; `@pytest.mark.integration`
   for anything needing a real model or service.
 - Claude drafts each step in a sandbox with the same library versions and
