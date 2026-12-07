@@ -187,10 +187,15 @@ Last updated: 2026-12-07.
 - `.env` on the temporary PC sets `OPSMIND_OLLAMA_MODEL=qwen2.5:1.5b`.
   Use `$env:OPSMIND_OLLAMA_MODEL = "..."` for one-off runs (beats `.env`);
   `ollama stop <model>` before switching (2.6 GB free memory).
-- Next: qwen2.5:3b baseline (two eval runs). Then Step 26: OpsMind attaches
-  verified citations itself, shorter prompt, refusals recognised by meaning;
-  compare both models before and after. Later: instant evidence display,
-  answer cache, more documents and questions (30+, with a held-out split).
+- qwen2.5:3b baseline done: 10/13 passed in both runs (details in
+  PROGRESS.md).
+- Step 26 written to the project (pending Tushar's run and commit):
+  `generation/attribution.py`, `answer_style` setting (default
+  `opsmind_cites`), refusals by meaning, `partly_supported`/`unsupported`
+  statuses. Offline preview: 1.5B reaches 10/13 like 3B. Next: real eval
+  runs of both models with the new prompt (two each).
+- After that: instant evidence display, answer cache, more documents and
+  questions (30+, with a held-out split), then FastAPI.
 - Goal set by Tushar: fast and reliable on slow laptops too. Honest framing:
   the legacy "~3 s" was a Colab T4 GPU on six questions; new claims must
   state hardware and question set. Server deployment (Phase 4/7) is the

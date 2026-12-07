@@ -3,6 +3,57 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-07 — qwen2.5:3b baseline; Step 26: OpsMind attaches citations
+
+qwen2.5:3b, two runs (temporary PC, `model_cites` style, strict PASS):
+
+| Measure | Run 1 | Run 2 |
+| --- | --- | --- |
+| Passed | 10/13 | 10/13 |
+| Correct behaviour | 13/13 (answered 9/9, refused 4/4) | 13/13 |
+| Required facts | 14/17 (top passage alone 14/17) | 14/17 |
+| Forbidden claims | 0 (pattern gap, see below) | 0 |
+| Supported citations | 8/12; 2 uncited sentences | 8/11; 3 uncited |
+| Time per question | median 11.4 s, max 26.2 s (first includes loading) | median 9.8 s, max 12.4 s |
+
+- 3B is consistent between runs and always uses the exact refusal sentence;
+  1.5B is about twice as fast but often misformats citations.
+- leave-009 (3B): "You are eligible for the full 20 days ... prorated" is
+  self-contradictory and wrong; the forbidden pattern missed "eligible for the
+  full". Pattern tightened. leave-008 no longer requires "through the HR
+  portal" (not asked). Both changes recorded in `evals/README.md`.
+- Neither model states more required facts than the top passage contains.
+
+Step 26 (prepared, tested in Claude's sandbox; 187 fast tests):
+
+- `generation/attribution.py`: shared sentence splitting, content-word
+  overlap, removal of model-written citations in all observed forms
+  (`[S1]`, `[Source 1]`, "According to source S1,", `[No]`), and
+  `attribute()`: each sentence gets the single best-supporting passage
+  (overlap >= 0.5, ties to the higher rank) or none.
+- `answer_style` setting: `opsmind_cites` (default; plain prompt without
+  citation rules or labels; OpsMind adds citations; statuses `answered`,
+  `partly_supported`, `unsupported`) or `model_cites` (previous behaviour).
+- Refusals recognised by meaning ("the documents do not specify ...") in
+  both styles; not accepted when the reply contains a number or more than
+  two sentences. "The policy does not apply to contractors" is not a refusal.
+- CLI shows the answer with OpsMind's sources and flags unsupported sentences.
+- Evaluation: `partly_supported` counts as answering; run info records the
+  style and the prompt actually used.
+
+Preview: today's raw answers re-checked offline with the same retrieval:
+
+| Run | Strict PASS this morning | + refusals by meaning, questions corrected | + OpsMind citations |
+| --- | --- | --- | --- |
+| 1.5B run 1 | 6/13 | 9/13 | 10/13 |
+| 1.5B run 2 | ~5/13 | 7/13 | 10/13 |
+| 3B runs 1 and 2 | 10/13 | 10/13 | 10/13 |
+
+Remaining failures are the same for both models: leave-001 (omits the
+HR-approval exception), leave-003 (omits team coverage), leave-009 (July
+proration). The preview uses answers written with the old prompt; the new
+prompt still needs real runs.
+
 ## 2026-12-07 — Evaluation runner: `opsmind eval`; first results (qwen2.5:1.5b)
 
 Done:

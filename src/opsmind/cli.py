@@ -20,7 +20,9 @@ from opsmind.config import Settings, get_settings
 from opsmind.models import SearchHit
 
 STATUS_NOTES = {
-    "answered": "cites only sources it was given; check the facts against them",
+    "answered": "every sentence matches a source; check the facts against them",
+    "partly_supported": "some sentences match no source; check those before relying on them",
+    "unsupported": "WARNING: nothing in the answer matches the sources; do not rely on it",
     "not_covered": "the model found no answer in the sources",
     "no_sources": "the search found no passages, so the model was not asked",
     "uncited": "WARNING: the answer cites no sources; do not rely on it",
@@ -160,7 +162,7 @@ def run_eval(
 ) -> int:
     from opsmind.evaluation.dataset import load_questions
     from opsmind.evaluation.runner import file_sha256, run_evaluation, summarize, write_report
-    from opsmind.generation.answer import SYSTEM_PROMPT
+    from opsmind.generation.answer import system_prompt
     from opsmind.retrieval.embeddings import MODEL_NAME, MODEL_REVISION
 
     questions = load_questions(questions_path, split=split)[:limit]
@@ -180,10 +182,16 @@ def run_eval(
         "answer_model": settings.ollama_model,
         "decoding": generator.decoding_settings(settings.answer_max_tokens),
         "keep_alive": settings.ollama_keep_alive,
-        "system_prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
+        "answer_style": settings.answer_style,
+        "system_prompt_sha256": hashlib.sha256(
+            system_prompt(settings.answer_style).encode()
+        ).hexdigest(),
         "embedding_model": f"{MODEL_NAME}@{MODEL_REVISION}",
     }
-    print(f"Evaluating {len(questions)} question(s) with {settings.ollama_model}, top {top_k} ...")
+    print(
+        f"Evaluating {len(questions)} question(s) with {settings.ollama_model}, top {top_k}, "
+        f"citations by {'OpsMind' if settings.answer_style == 'opsmind_cites' else 'the model'} ..."
+    )
 
     def show(number: int, total: int, result) -> None:
         print(f"[{number}/{total}] {format_result_line(result)}", flush=True)
@@ -279,7 +287,11 @@ def load_answer_service(settings: Settings, top_k: int):
         keep_alive=settings.ollama_keep_alive,
     )
     service = AnswerService(
-        Retriever(store, embedder), generator, top_k=top_k, max_tokens=settings.answer_max_tokens
+        Retriever(store, embedder),
+        generator,
+        top_k=top_k,
+        max_tokens=settings.answer_max_tokens,
+        style=settings.answer_style,
     )
     return service, generator
 
@@ -303,6 +315,14 @@ def ask_and_print(service, question: str, *, echo_question: bool = True) -> None
         print(answer.text, end="")
     print("\n")
 
+    if answer.style == "opsmind_cites" and answer.cited_labels:
+        print("With sources added by OpsMind:")
+        print(textwrap.indent(answer.text, INDENT))
+        print()
+    for sentence in answer.unsupported_sentences:
+        print(f"{INDENT}! Not found in the sources, check it: {sentence}")
+    if answer.unsupported_sentences:
+        print()
     print(f"Status: {answer.status.value} ({STATUS_NOTES[answer.status.value]})")
     if answer.generation is not None:
         g = answer.generation

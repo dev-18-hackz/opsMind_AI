@@ -7,6 +7,7 @@ below. Relative paths are relative to the folder the program is started from.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -48,6 +49,10 @@ class Settings(BaseSettings):
     )
     ollama_keep_alive: str = Field(
         default="30m", description="How long Ollama keeps the model loaded after a question."
+    )
+    answer_style: Literal["opsmind_cites", "model_cites"] = Field(
+        default="opsmind_cites",
+        description="Who adds citations: OpsMind (checked, default) or the model itself.",
     )
     answer_max_tokens: int = Field(
         default=256, ge=16, le=2048, description="Longest answer the model may write, in tokens."

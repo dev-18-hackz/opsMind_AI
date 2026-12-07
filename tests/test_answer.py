@@ -2,6 +2,7 @@ import pytest
 
 from opsmind.generation.answer import (
     NOT_COVERED,
+    PLAIN_SYSTEM_PROMPT,
     SYSTEM_PROMPT,
     AnswerService,
     AnswerStatus,
@@ -67,9 +68,9 @@ class FakeGenerator:
         )
 
 
-def ask(reply: str, hits=HITS, **generator_options):
+def ask(reply: str, hits=HITS, style="model_cites", **generator_options):
     generator = FakeGenerator(reply, **generator_options)
-    service = AnswerService(FixedSearcher(hits), generator, top_k=3, max_tokens=200)
+    service = AnswerService(FixedSearcher(hits), generator, top_k=3, max_tokens=200, style=style)
     return service.answer("Can I carry leave forward?"), generator
 
 
@@ -101,11 +102,21 @@ def test_find_citations(text, expected):
         (f"{NOT_COVERED} [S1, S3]", True),
         (f"{NOT_COVERED} [S1] Usually it is 10 days [S2].", False),
         (f"{NOT_COVERED} But usually 10 days.", False),
-        ("The documents do not say.", False),
+        ("The documents do not say.", True),
+        ("The provided policy documents do not specify sick leave entitlement. [S1]", True),
+        ("[Source 1] This document does not specify parental leave entitlement.", True),
+        ("The policy does not specify sick leave, but it is usually 10 days.", False),
+        ("Submitting a request does not mean it is approved.", False),
+        ("The policy does not apply to contractors.", False),
     ],
 )
-def test_is_not_covered_needs_the_exact_sentence(text, expected):
+def test_is_not_covered_recognises_refusals_by_meaning(text, expected):
     assert is_not_covered(text) is expected
+
+
+def test_exact_only_accepts_just_the_fixed_sentence():
+    assert is_not_covered(f"{NOT_COVERED} [S1]", exact_only=True)
+    assert not is_not_covered("The documents do not say.", exact_only=True)
 
 
 # ---- Prompt ----
@@ -185,8 +196,76 @@ def test_answer_keeps_the_sources_shown_to_the_model():
 
 def test_answer_can_be_streamed_while_it_is_written():
     generator = FakeGenerator("Five days [S1].")
-    service = AnswerService(FixedSearcher(HITS), generator, top_k=3, max_tokens=200)
+    service = AnswerService(
+        FixedSearcher(HITS), generator, top_k=3, max_tokens=200, style="model_cites"
+    )
     pieces = []
     answer = service.answer("Can I carry leave forward?", on_text=pieces.append)
     assert "".join(pieces).strip() == "Five days [S1]."
     assert answer.status is AnswerStatus.ANSWERED
+
+
+# ---- opsmind_cites (the default): OpsMind attaches the citations ----
+
+
+def ask_plain(reply: str, **generator_options):
+    return ask(reply, style="opsmind_cites", **generator_options)
+
+
+def test_plain_style_prompt_has_no_citation_rules_or_labels():
+    system, user = build_messages("Q?", label_sources(HITS), "opsmind_cites")
+    assert system.content == PLAIN_SYSTEM_PROMPT
+    assert "[S1]" not in system.content and 'id="S1"' not in user.content
+    assert '<source section="4. Carry-forward">' in user.content
+
+
+def test_default_style_is_opsmind_cites():
+    service = AnswerService(FixedSearcher(HITS), FakeGenerator("x"))
+    assert service.style == "opsmind_cites"
+
+
+def test_each_sentence_gets_the_source_that_supports_it():
+    answer, _ = ask_plain(
+        "Up to 5 days carry forward and expire on 31 March. Employees receive 20 days per year."
+    )
+    assert answer.status is AnswerStatus.ANSWERED
+    assert answer.text == (
+        "Up to 5 days carry forward and expire on 31 March [S1]. "
+        "Employees receive 20 days per year [S2]."
+    )
+    assert answer.cited_labels == ("S1", "S2")
+
+
+def test_wrong_or_oddly_written_model_citations_are_replaced():
+    answer, _ = ask_plain("According to source S1, employees receive 20 days per year [S1].")
+    assert answer.text == "employees receive 20 days per year [S2]."
+    assert answer.raw_text.startswith("According to source S1")
+
+
+def test_a_sentence_no_passage_supports_is_reported():
+    answer, _ = ask_plain(
+        "Up to 5 days carry forward and expire on 31 March. Unused days are paid out in cash."
+    )
+    assert answer.status is AnswerStatus.PARTLY_SUPPORTED
+    assert answer.unsupported_sentences == ("Unused days are paid out in cash.",)
+
+
+def test_an_answer_no_passage_supports_is_unsupported():
+    answer, _ = ask_plain("Unused days are paid out in cash at year end.")
+    assert answer.status is AnswerStatus.UNSUPPORTED
+    assert answer.cited_labels == ()
+
+
+def test_refusal_in_other_words_is_not_covered():
+    answer, _ = ask_plain("The policy documents do not specify sick leave entitlement.")
+    assert answer.status is AnswerStatus.NOT_COVERED
+
+
+def test_refusal_that_adds_a_number_is_not_a_refusal():
+    answer, _ = ask_plain("The policy does not specify sick leave, but it is usually 10 days.")
+    assert answer.status is not AnswerStatus.NOT_COVERED
+
+
+def test_plain_style_answer_cut_off_at_the_limit():
+    answer, _ = ask_plain("Up to 5 days carry forward and", hit_token_limit=True)
+    assert answer.status is AnswerStatus.CUT_OFF

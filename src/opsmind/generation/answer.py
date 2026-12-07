@@ -1,19 +1,36 @@
 """Answer a question from retrieved passages, with checked citations.
 
-The model sees each passage labelled [S1], [S2], ... and must cite them. The
-reply is then checked: did it cite anything, do the cited labels exist, did it
-use the exact "not covered" sentence, was it cut off? These checks are about
-form only. They do not prove that each sentence is supported by its sources.
+Two styles, chosen by the ``answer_style`` setting:
+
+* ``opsmind_cites`` (default): the model writes a short plain answer and
+  OpsMind attaches citations itself, giving each sentence the passage that
+  supports it best. Sentences that no passage supports are reported, not
+  hidden. Small models write better answers when they do not also have to
+  format citations, and their prompt is shorter.
+* ``model_cites``: the model must cite passages as [S1], [S2], ... and the
+  citations it writes are checked.
+
+Neither style proves that every sentence is true; the sources are always
+shown so a person can check.
 """
 
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Literal, Protocol
 
+from opsmind.generation.attribution import (
+    attribute,
+    find_citations,
+    render,
+    split_sentences,
+    strip_model_citations,
+)
 from opsmind.generation.base import Generation, Generator, Message, TextCallback
 from opsmind.models import SearchHit
+
+AnswerStyle = Literal["opsmind_cites", "model_cites"]
 
 NOT_COVERED = "The provided policy documents do not answer this question."
 
@@ -27,18 +44,32 @@ Rules:
 {NOT_COVERED}
 5. Answer in at most four short sentences."""
 
-# A bracket holding only source labels: [S1], [S2, S3], [S1; S4].
-_CITATION = re.compile(r"\[\s*(S\d+(?:\s*[,;]\s*S\d+)*)\s*\]")
-_LABEL = re.compile(r"S\d+")
+PLAIN_SYSTEM_PROMPT = f"""Answer the question using only the policy passages provided.
+- If the passages do not answer the question, reply with exactly: {NOT_COVERED}
+- Otherwise answer in one to three short sentences, including any limits, dates, conditions \
+and exceptions the passages give.
+- Do not add anything the passages do not say. Do not calculate or estimate."""
+
 _TRAILING_CITATIONS = re.compile(r"(?:\s*\[\s*S\d+(?:\s*[,;]\s*S\d+)*\s*\])+\s*$")
+# "The document does not specify ...", "... is not mentioned in the policy".
+_REFUSAL = re.compile(
+    r"\b(?:documents?|polic(?:y|ies)|sources?|passages?|information)\b[^.]{0,40}?"
+    r"\b(?:do|does|did)\s*(?:not|n't)\s+"
+    r"(?:answer|specify|mention|contain|say|state|provide|address|include information)\b"
+    r"|\bnot\s+(?:specified|mentioned|stated|provided|addressed)\s+(?:in|by)\s+(?:the\s+)?"
+    r"(?:provided\s+)?(?:documents?|polic(?:y|ies)|sources?|passages?)\b",
+    re.IGNORECASE,
+)
 
 
 class AnswerStatus(StrEnum):
-    ANSWERED = "answered"  # cites only sources that exist; still needs a human to check facts
+    ANSWERED = "answered"  # every sentence matches a source (or, in model_cites, cites one)
+    PARTLY_SUPPORTED = "partly_supported"  # some sentences match no source: check them
+    UNSUPPORTED = "unsupported"  # no sentence matches any source
     NOT_COVERED = "not_covered"  # the model said the sources do not answer the question
     NO_SOURCES = "no_sources"  # retrieval found nothing, so the model was not asked
-    UNCITED = "uncited"  # an answer without any source labels
-    UNKNOWN_CITATION = "unknown_citation"  # cites a label that was never given to the model
+    UNCITED = "uncited"  # model_cites only: an answer without any source labels
+    UNKNOWN_CITATION = "unknown_citation"  # model_cites only: cites a label it was never given
     CUT_OFF = "cut_off"  # stopped at the token limit, so the answer may be incomplete
 
 
@@ -51,12 +82,15 @@ class LabelledSource:
 @dataclass(frozen=True)
 class Answer:
     question: str
-    text: str
+    text: str  # what to show; in opsmind_cites, with OpsMind's citations added
     status: AnswerStatus
     sources: tuple[LabelledSource, ...]
     cited_labels: tuple[str, ...]
     unknown_labels: tuple[str, ...]
     generation: Generation | None
+    raw_text: str = ""  # exactly what the model wrote
+    unsupported_sentences: tuple[str, ...] = ()
+    style: AnswerStyle = "opsmind_cites"
 
 
 class Searcher(Protocol):
@@ -68,44 +102,60 @@ def label_sources(hits: Sequence[SearchHit]) -> tuple[LabelledSource, ...]:
     return tuple(LabelledSource(label=f"S{n}", hit=hit) for n, hit in enumerate(hits, start=1))
 
 
-def build_messages(question: str, sources: Sequence[LabelledSource]) -> list[Message]:
+def system_prompt(style: AnswerStyle) -> str:
+    return SYSTEM_PROMPT if style == "model_cites" else PLAIN_SYSTEM_PROMPT
+
+
+def build_messages(
+    question: str, sources: Sequence[LabelledSource], style: AnswerStyle = "model_cites"
+) -> list[Message]:
     blocks = []
     for source in sources:
         chunk = source.hit.chunk
         # Stop passage text from closing its own block early.
         text = chunk.text.strip().replace("</source>", "</ source>")
-        blocks.append(
-            f'<source id="{source.label}" document="{chunk.document_id} v{chunk.version}" '
-            f'section="{chunk.section}">\n{text}\n</source>'
-        )
-    user = "Sources:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question.strip()}"
-    return [Message(role="system", content=SYSTEM_PROMPT), Message(role="user", content=user)]
+        if style == "model_cites":
+            opening = (
+                f'<source id="{source.label}" document="{chunk.document_id} v{chunk.version}" '
+                f'section="{chunk.section}">'
+            )
+        else:
+            opening = f'<source section="{chunk.section}">'
+        blocks.append(f"{opening}\n{text}\n</source>")
+    heading = "Sources" if style == "model_cites" else "Passages"
+    user = f"{heading}:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question.strip()}"
+    return [
+        Message(role="system", content=system_prompt(style)),
+        Message(role="user", content=user),
+    ]
 
 
-def find_citations(text: str) -> tuple[str, ...]:
-    """Return cited labels in order of first appearance, e.g. ("S2", "S1")."""
-    labels: list[str] = []
-    for group in _CITATION.findall(text):
-        for label in _LABEL.findall(group):
-            if label not in labels:
-                labels.append(label)
-    return tuple(labels)
+def is_not_covered(text: str, *, exact_only: bool = False) -> bool:
+    """Did the model say the sources do not answer the question?
 
-
-def is_not_covered(text: str) -> bool:
-    """True only for the exact sentence, optionally followed by source labels like [S1].
-
-    Models often cite the passage that says information is missing, because the
-    rules ask for a citation after every sentence. Any other added text still
-    makes this False.
+    Always accepted: the exact sentence, optionally followed by labels like [S1].
+    Unless ``exact_only``, also accepted: one or two sentences that say the
+    documents do not specify or mention it, as long as they contain no number,
+    so that "does not specify sick leave, but it is usually 10 days" is not
+    mistaken for a refusal.
     """
-    without_citations = _TRAILING_CITATIONS.sub("", text.strip())
-    return without_citations.strip().strip("\"'").strip() == NOT_COVERED
+    core = _TRAILING_CITATIONS.sub("", text.strip()).strip().strip("\"'").strip()
+    if core == NOT_COVERED:
+        return True
+    if exact_only:
+        return False
+    plain = strip_model_citations(text)
+    return (
+        bool(_REFUSAL.search(plain))
+        and not re.search(r"\d", plain)
+        and len(split_sentences(plain)) <= 2
+    )
 
 
 def classify(
     text: str, sources: Sequence[LabelledSource], generation: Generation
 ) -> tuple[AnswerStatus, tuple[str, ...], tuple[str, ...]]:
+    """model_cites style: check the citations the model wrote."""
     cited = find_citations(text)
     known = {source.label for source in sources}
     unknown = tuple(label for label in cited if label not in known)
@@ -122,30 +172,90 @@ def classify(
     return status, cited, unknown
 
 
+def cite_by_opsmind(
+    question: str, sources: tuple[LabelledSource, ...], generation: Generation
+) -> Answer:
+    """opsmind_cites style: attach the best-supporting source to each sentence."""
+    raw = generation.text
+    if generation.hit_token_limit:
+        status, text, labels, unsupported = AnswerStatus.CUT_OFF, raw, (), ()
+    elif is_not_covered(raw):
+        status, text, labels, unsupported = (
+            AnswerStatus.NOT_COVERED,
+            strip_model_citations(raw),
+            (),
+            (),
+        )
+    else:
+        sentences = attribute(raw, [(s.label, s.hit.chunk.text) for s in sources])
+        text = render(sentences)
+        labels = tuple(dict.fromkeys(s.label for s in sentences if s.label))
+        unsupported = tuple(s.text for s in sentences if s.needs_source and s.label is None)
+        if not labels:
+            status = AnswerStatus.UNSUPPORTED
+        elif unsupported:
+            status = AnswerStatus.PARTLY_SUPPORTED
+        else:
+            status = AnswerStatus.ANSWERED
+    return Answer(
+        question=question,
+        text=text,
+        status=status,
+        sources=sources,
+        cited_labels=labels,
+        unknown_labels=(),
+        generation=generation,
+        raw_text=raw,
+        unsupported_sentences=unsupported,
+        style="opsmind_cites",
+    )
+
+
 class AnswerService:
-    """Retrieve passages, ask the model, and check the form of its reply."""
+    """Retrieve passages, ask the model, and check its reply."""
 
     def __init__(
-        self, searcher: Searcher, generator: Generator, *, top_k: int = 3, max_tokens: int = 256
+        self,
+        searcher: Searcher,
+        generator: Generator,
+        *,
+        top_k: int = 3,
+        max_tokens: int = 256,
+        style: AnswerStyle = "opsmind_cites",
     ) -> None:
         self._searcher = searcher
         self._generator = generator
         self._top_k = top_k
         self._max_tokens = max_tokens
+        self.style = style
 
     def answer(self, question: str, *, on_text: TextCallback | None = None) -> Answer:
         """Answer one question. With ``on_text``, the answer is passed on as it is written."""
         hits = self._searcher.search(question, top_k=self._top_k)
         sources = label_sources(hits)
         if not sources:
-            return Answer(question, NOT_COVERED, AnswerStatus.NO_SOURCES, (), (), (), None)
+            return Answer(
+                question, NOT_COVERED, AnswerStatus.NO_SOURCES, (), (), (), None, style=self.style
+            )
 
-        messages = build_messages(question, sources)
+        messages = build_messages(question, sources, self.style)
         if on_text is None:
             generation = self._generator.generate(messages, max_tokens=self._max_tokens)
         else:
             generation = self._generator.generate(
                 messages, max_tokens=self._max_tokens, on_text=on_text
             )
+        if self.style == "opsmind_cites":
+            return cite_by_opsmind(question, sources, generation)
         status, cited, unknown = classify(generation.text, sources, generation)
-        return Answer(question, generation.text, status, sources, cited, unknown, generation)
+        return Answer(
+            question,
+            generation.text,
+            status,
+            sources,
+            cited,
+            unknown,
+            generation,
+            raw_text=generation.text,
+            style="model_cites",
+        )

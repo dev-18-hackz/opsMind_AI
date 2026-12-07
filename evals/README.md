@@ -16,15 +16,25 @@
 
 What `opsmind eval` reports:
 
-- **Correct behaviour**: answerable questions get an `answered` status; unanswerable ones are refused.
+- **Correct behaviour**: answerable questions are answered (`answered`, or `partly_supported` when
+  some sentences match no passage); unanswerable ones are refused.
 - **Required facts** found, next to the same check on the top passage alone (the no-LLM baseline).
 - **Forbidden claims** made.
 - **Supported citations**: a cited source counts as supporting a sentence when at least half of
   the sentence's content words appear in it. This catches citing an unrelated passage, not every
-  subtle error.
+  subtle error. With `answer_style = opsmind_cites` (the default) OpsMind attaches citations by
+  this same rule, so they always count as supported; there, **sentences without a citation** are
+  the sentences no passage supports, and that is the number to watch.
 - **Retrieval**: whether the expected section was the first passage, or among those given.
 - **Time** per question.
 
 The checks are simple word patterns. They can miss a correct answer worded differently, so read
 the failures in `artifacts/evals/<time>/results.jsonl` before drawing conclusions. All questions
 so far come from one synthetic document; results on them are not evidence of general quality.
+
+## Changes to the questions
+
+- 2026-12-07: leave-009's forbidden pattern also catches "eligible for / entitled to the full"
+  (qwen2.5:3b said "You are eligible for the full 20 days ... prorated" and the old pattern missed
+  it). leave-008 no longer requires "through the HR portal": the question asks only how far in
+  advance.

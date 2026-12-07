@@ -28,6 +28,7 @@ def test_defaults():
     assert settings.ollama_context_tokens == 4096
     assert settings.answer_max_tokens == 256
     assert settings.ollama_keep_alive == "30m"
+    assert settings.answer_style == "opsmind_cites"
 
 
 def test_environment_variables_override_defaults(monkeypatch):
@@ -71,4 +72,12 @@ def test_model_can_be_switched_without_code_changes(monkeypatch):
 def test_answer_length_limit_is_checked(monkeypatch, value):
     monkeypatch.setenv("OPSMIND_ANSWER_MAX_TOKENS", value)
     with pytest.raises(ValidationError, match="answer_max_tokens"):
+        Settings()
+
+
+def test_answer_style_must_be_a_known_value(monkeypatch):
+    monkeypatch.setenv("OPSMIND_ANSWER_STYLE", "model_cites")
+    assert Settings().answer_style == "model_cites"
+    monkeypatch.setenv("OPSMIND_ANSWER_STYLE", "both")
+    with pytest.raises(ValidationError, match="answer_style"):
         Settings()
