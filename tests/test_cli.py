@@ -74,3 +74,73 @@ def test_index_then_ask(isolated_settings, capsys):
     assert "Answer:" in output
     assert "Status: " in output
     assert "[S1, " in output
+
+
+# ---- ask/chat output, with fakes instead of models ----
+
+
+class FakeAnswerService:
+    def __init__(self):
+        self.questions = []
+
+    def answer(self, question, *, on_text=None):
+        from opsmind.generation.answer import Answer, AnswerStatus, LabelledSource
+        from opsmind.generation.base import Generation
+        from opsmind.models import Chunk, SearchHit
+
+        self.questions.append(question)
+        if question == "break":
+            raise ValueError("The question must not be empty.")
+        on_text("Twenty days ")
+        on_text("[S1].")
+        chunk = Chunk("D:1:0", "D", "1", "2. Entitlement", 0, 0, 10, "Twenty days.")
+        source = LabelledSource("S1", SearchHit(chunk, 0.8, 1))
+        generation = Generation("Twenty days [S1].", "fake-model", 300, 5, 2.0, False)
+        return Answer(
+            question, "Twenty days [S1].", AnswerStatus.ANSWERED, (source,), ("S1",), (), generation
+        )
+
+
+class FakeGenerator:
+    def __init__(self):
+        self.preloaded = False
+        self.closed = False
+
+    def preload(self):
+        self.preloaded = True
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def fake_service(monkeypatch):
+    service, generator = FakeAnswerService(), FakeGenerator()
+    monkeypatch.setattr(cli, "load_answer_service", lambda settings, top_k: (service, generator))
+    return service, generator
+
+
+def test_answer_is_printed_as_it_is_written_with_timing_and_sources(capsys):
+    cli.ask_and_print(FakeAnswerService(), "How many days?")
+    output = capsys.readouterr().out
+    assert "Twenty days [S1]." in output
+    assert "Status: answered" in output
+    assert "first words after" in output
+    assert "reading 300 tokens" in output
+    assert "[S1, cited]" in output
+
+
+def test_chat_answers_until_an_empty_line(fake_service, capsys):
+    service, generator = fake_service
+    replies = iter(["How many days?", "And for part-time staff?", ""])
+    assert cli.run_chat(get_settings(), 3, read_line=lambda prompt: next(replies)) == 0
+    assert service.questions == ["How many days?", "And for part-time staff?"]
+    assert generator.preloaded and generator.closed
+
+
+def test_chat_keeps_going_after_a_failed_question(fake_service, capsys):
+    service, _ = fake_service
+    replies = iter(["break", "How many days?", "exit"])
+    cli.run_chat(get_settings(), 3, read_line=lambda prompt: next(replies))
+    assert service.questions == ["break", "How many days?"]
+    assert "Error: The question must not be empty." in capsys.readouterr().err

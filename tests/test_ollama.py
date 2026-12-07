@@ -109,6 +109,94 @@ def test_at_least_one_message_is_required():
         generator.generate([])
 
 
+def test_asks_ollama_to_keep_the_model_loaded():
+    sent = {}
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        return httpx.Response(200, json=ollama_reply())
+
+    result = generator_answering(handler, keep_alive="45m").generate(QUESTION)
+    assert sent["keep_alive"] == "45m"
+    assert result.settings["keep_alive"] == "45m"
+
+
+def test_reports_where_the_time_went():
+    reply = ollama_reply(
+        load_duration=500_000_000, prompt_eval_duration=1_200_000_000, eval_duration=800_000_000
+    )
+    result = generator_answering(lambda r: httpx.Response(200, json=reply)).generate(QUESTION)
+    assert result.load_seconds == pytest.approx(0.5)
+    assert result.prompt_seconds == pytest.approx(1.2)
+    assert result.output_seconds == pytest.approx(0.8)
+
+
+def streamed_reply(*pieces: str, **final_overrides) -> bytes:
+    """Ollama's streamed format: one JSON object per line, statistics on the last one."""
+    lines = [
+        {"message": {"role": "assistant", "content": piece}, "done": False} for piece in pieces
+    ]
+    final = ollama_reply(**final_overrides)
+    final["message"]["content"] = ""
+    lines.append(final)
+    return b"\n".join(json.dumps(line).encode() for line in lines) + b"\n"
+
+
+def test_streaming_passes_on_each_piece_and_returns_the_whole_answer():
+    sent = {}
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        return httpx.Response(200, content=streamed_reply("Twenty ", "days ", "[S1]."))
+
+    received = []
+    result = generator_answering(handler).generate(QUESTION, on_text=received.append)
+
+    assert sent["stream"] is True
+    assert received == ["Twenty ", "days ", "[S1]."]
+    assert result.text == "Twenty days [S1]."
+    assert (result.prompt_tokens, result.output_tokens) == (120, 6)
+
+
+def test_streaming_reports_a_missing_model():
+    generator = generator_answering(lambda r: httpx.Response(404, json={"error": "not found"}))
+    with pytest.raises(GenerationError, match="ollama pull test-model"):
+        generator.generate(QUESTION, on_text=lambda piece: None)
+
+
+def test_streaming_reports_an_error_in_the_middle_of_a_reply():
+    body = b'{"message": {"content": "Twen"}, "done": false}\n{"error": "model crashed"}\n'
+    generator = generator_answering(lambda r: httpx.Response(200, content=body))
+    with pytest.raises(GenerationError, match="model crashed"):
+        generator.generate(QUESTION, on_text=lambda piece: None)
+
+
+def test_streaming_without_final_statistics_is_an_error():
+    body = b'{"message": {"content": "Twenty days"}, "done": false}\n'
+    generator = generator_answering(lambda r: httpx.Response(200, content=body))
+    with pytest.raises(GenerationError, match="final statistics"):
+        generator.generate(QUESTION, on_text=lambda piece: None)
+
+
+def test_preload_asks_ollama_to_load_the_model_without_a_question():
+    sent = {}
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        return httpx.Response(200, json={"done": True, "done_reason": "load"})
+
+    generator_answering(handler).preload()
+    assert sent == {"model": "test-model", "messages": [], "keep_alive": "30m"}
+
+
+def test_preload_explains_when_ollama_is_not_running():
+    def refuse(request):
+        raise httpx.ConnectError("connection refused")
+
+    with pytest.raises(GenerationError, match="Is the Ollama app running"):
+        generator_answering(refuse).preload()
+
+
 # ---- Needs the Ollama app running with the model downloaded. ----
 
 

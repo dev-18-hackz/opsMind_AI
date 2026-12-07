@@ -24,19 +24,33 @@ class Embedder:
 
     @classmethod
     def load(cls, cache_dir: Path | None = None, *, allow_download: bool = True) -> Self:
-        """Load the pinned model on the CPU. Set ``allow_download=False`` to use the cache only."""
+        """Load the pinned model on the CPU.
+
+        The local copy is tried first, which avoids contacting Hugging Face on
+        every start. It is downloaded only if missing and ``allow_download`` is True.
+        """
         # Imported here because it takes a few seconds; tests with a fake model skip it.
         from sentence_transformers import SentenceTransformer
+        from transformers.utils import logging as transformers_logging
 
-        model = SentenceTransformer(
-            MODEL_NAME,
-            revision=MODEL_REVISION,
-            device="cpu",
-            cache_folder=str(cache_dir) if cache_dir else None,
-            local_files_only=not allow_download,
-            trust_remote_code=False,
-        )
-        return cls(model)
+        transformers_logging.disable_progress_bar()
+
+        def build(local_only: bool) -> Any:
+            return SentenceTransformer(
+                MODEL_NAME,
+                revision=MODEL_REVISION,
+                device="cpu",
+                cache_folder=str(cache_dir) if cache_dir else None,
+                local_files_only=local_only,
+                trust_remote_code=False,
+            )
+
+        try:
+            return cls(build(local_only=True))
+        except OSError:
+            if not allow_download:
+                raise
+            return cls(build(local_only=False))
 
     @property
     def max_tokens(self) -> int:

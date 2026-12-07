@@ -27,6 +27,7 @@ def test_defaults():
     assert settings.ollama_model == "qwen2.5:3b"
     assert settings.ollama_context_tokens == 4096
     assert settings.answer_max_tokens == 256
+    assert settings.ollama_keep_alive == "30m"
 
 
 def test_environment_variables_override_defaults(monkeypatch):

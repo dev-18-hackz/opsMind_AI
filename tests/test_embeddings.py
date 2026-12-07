@@ -101,3 +101,54 @@ def test_question_is_closest_to_the_section_that_answers_it(
     chunk_vectors = real_embedder.encode([chunk.text for chunk in nexora_chunks])
     scores = chunk_vectors @ real_embedder.encode_one(question)
     assert nexora_chunks[int(np.argmax(scores))].section == expected_section
+
+
+# ---- Loading: local copy first, download only when missing. ----
+
+
+@pytest.fixture
+def fake_libraries(monkeypatch):
+    """Replace sentence-transformers and transformers with tiny stand-ins that record calls."""
+    import sys
+    import types
+
+    calls = []
+
+    class FakeSentenceTransformer(FakeModel):
+        cached = True
+
+        def __init__(self, name, **options):
+            calls.append(options["local_files_only"])
+            if options["local_files_only"] and not FakeSentenceTransformer.cached:
+                raise OSError("not in the local cache")
+            super().__init__()
+
+    logging_module = types.SimpleNamespace(disable_progress_bar=lambda: calls.append("quiet"))
+    transformers_utils = types.ModuleType("transformers.utils")
+    transformers_utils.logging = logging_module
+    monkeypatch.setitem(sys.modules, "transformers", types.ModuleType("transformers"))
+    monkeypatch.setitem(sys.modules, "transformers.utils", transformers_utils)
+    sentence_transformers = types.ModuleType("sentence_transformers")
+    sentence_transformers.SentenceTransformer = FakeSentenceTransformer
+    monkeypatch.setitem(sys.modules, "sentence_transformers", sentence_transformers)
+    return FakeSentenceTransformer, calls
+
+
+def test_load_uses_the_local_copy_without_going_online(fake_libraries):
+    _, calls = fake_libraries
+    Embedder.load()
+    assert calls == ["quiet", True]
+
+
+def test_load_downloads_only_when_the_local_copy_is_missing(fake_libraries):
+    fake_class, calls = fake_libraries
+    fake_class.cached = False
+    Embedder.load()
+    assert calls == ["quiet", True, False]
+
+
+def test_load_without_permission_to_download_fails_clearly(fake_libraries):
+    fake_class, _ = fake_libraries
+    fake_class.cached = False
+    with pytest.raises(OSError, match="local cache"):
+        Embedder.load(allow_download=False)

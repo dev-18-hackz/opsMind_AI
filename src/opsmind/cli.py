@@ -1,12 +1,14 @@
 """Command-line tool for OpsMind.
 
 ``opsmind index`` builds the search index, ``opsmind search`` shows matching
-passages, and ``opsmind ask`` writes a cited answer with a local Ollama model.
+passages, ``opsmind ask`` writes one cited answer, and ``opsmind chat`` keeps
+everything loaded so that follow-up questions start immediately.
 """
 
 import argparse
 import sys
 import textwrap
+from collections.abc import Callable
 from time import perf_counter
 
 from opsmind.config import Settings, get_settings
@@ -20,6 +22,7 @@ STATUS_NOTES = {
     "unknown_citation": "WARNING: the answer cites a source it was never given",
     "cut_off": "WARNING: the answer hit the length limit and may be incomplete",
 }
+INDENT = "    "
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,9 +34,13 @@ def main(argv: list[str] | None = None) -> int:
     search = commands.add_parser("search", help="Show the passages most similar to a question.")
     search.add_argument("question", help="The question, in quotes.")
     search.add_argument("--top-k", type=int, help="How many passages to show.")
-    ask = commands.add_parser("ask", help="Answer a question from the documents, with citations.")
+    ask = commands.add_parser("ask", help="Answer one question from the documents, with citations.")
     ask.add_argument("question", help="The question, in quotes.")
     ask.add_argument("--top-k", type=int, help="How many passages to give the model.")
+    chat = commands.add_parser(
+        "chat", help="Ask several questions; models stay loaded between them."
+    )
+    chat.add_argument("--top-k", type=int, help="How many passages to give the model.")
     args = parser.parse_args(argv)
 
     from opsmind.generation.base import GenerationError
@@ -45,7 +52,9 @@ def main(argv: list[str] | None = None) -> int:
         top_k = args.top_k or settings.top_k
         if args.command == "search":
             return run_search(settings, args.question, top_k)
-        return run_ask(settings, args.question, top_k)
+        if args.command == "ask":
+            return run_ask(settings, args.question, top_k)
+        return run_chat(settings, top_k)
     except (ValueError, FileNotFoundError, NotADirectoryError, GenerationError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
@@ -86,6 +95,47 @@ def run_search(settings: Settings, question: str, top_k: int) -> int:
 
 
 def run_ask(settings: Settings, question: str, top_k: int) -> int:
+    loaded = load_answer_service(settings, top_k)
+    if loaded is None:
+        return 1
+    service, generator = loaded
+    try:
+        ask_and_print(service, question)
+    finally:
+        generator.close()
+    return 0
+
+
+def run_chat(settings: Settings, top_k: int, read_line: Callable[[str], str] = input) -> int:
+    from opsmind.generation.base import GenerationError
+
+    print("Loading the search model and the answer model (only once) ...")
+    loaded = load_answer_service(settings, top_k)
+    if loaded is None:
+        return 1
+    service, generator = loaded
+    try:
+        generator.preload()
+        print(f"Ready ({settings.ollama_model}). Type a question; an empty line ends the chat.")
+        while True:
+            try:
+                question = read_line("\nQuestion> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if question.lower() in {"", "exit", "quit"}:
+                break
+            try:
+                ask_and_print(service, question, echo_question=False)
+            except (ValueError, GenerationError) as error:
+                print(f"Error: {error}", file=sys.stderr)
+    finally:
+        generator.close()
+    return 0
+
+
+def load_answer_service(settings: Settings, top_k: int):
+    """Open the index and load both models. Returns None if the index is empty."""
     from opsmind.generation.answer import AnswerService
     from opsmind.generation.ollama import OllamaGenerator
     from opsmind.retrieval.embeddings import Embedder
@@ -94,40 +144,54 @@ def run_ask(settings: Settings, question: str, top_k: int) -> int:
     store = open_store(settings)
     if len(store) == 0:
         print("The index is empty. Build it first with: opsmind index", file=sys.stderr)
-        return 1
-    retriever = Retriever(store, Embedder.load(settings.model_cache_dir))
+        return None
+    embedder = Embedder.load(settings.model_cache_dir)
+    embedder.encode_one("warm-up")  # the first encoding is slow; do it before any question
     generator = OllamaGenerator(
         settings.ollama_model,
         base_url=settings.ollama_url,
         context_tokens=settings.ollama_context_tokens,
         timeout_seconds=settings.ollama_timeout_seconds,
+        keep_alive=settings.ollama_keep_alive,
     )
     service = AnswerService(
-        retriever, generator, top_k=top_k, max_tokens=settings.answer_max_tokens
+        Retriever(store, embedder), generator, top_k=top_k, max_tokens=settings.answer_max_tokens
     )
-    started = perf_counter()
-    try:
-        answer = service.answer(question)
-    finally:
-        generator.close()
-    total_seconds = perf_counter() - started
+    return service, generator
 
-    print(f"Question: {question}\n")
-    print("Answer:")
-    print(textwrap.indent(answer.text, "    "))
-    print()
+
+def ask_and_print(service, question: str, *, echo_question: bool = True) -> None:
+    """Answer one question, printing the answer word by word as the model writes it."""
+    started = perf_counter()
+    first_text_at: list[float] = []
+
+    def show(piece: str) -> None:
+        if not first_text_at:
+            first_text_at.append(perf_counter() - started)
+        print(piece.replace("\n", "\n" + INDENT), end="", flush=True)
+
+    if echo_question:
+        print(f"Question: {question}\n")
+    print(f"Answer:\n{INDENT}", end="", flush=True)
+    answer = service.answer(question, on_text=show)
+    total = perf_counter() - started
+    if answer.generation is None:
+        print(answer.text, end="")
+    print("\n")
+
     print(f"Status: {answer.status.value} ({STATUS_NOTES[answer.status.value]})")
     if answer.generation is not None:
         g = answer.generation
+        first = f"first words after {first_text_at[0]:.1f} s | " if first_text_at else ""
         print(
-            f"Model: {g.model} | {total_seconds:.1f} s in total, {g.seconds:.1f} s in the model | "
-            f"{g.prompt_tokens} prompt + {g.output_tokens} answer tokens"
+            f"Time: {total:.1f} s in total | {first}model: loading {g.load_seconds:.1f} s, "
+            f"reading {g.prompt_tokens} tokens {g.prompt_seconds:.1f} s, "
+            f"writing {g.output_tokens} tokens {g.output_seconds:.1f} s ({g.model})"
         )
     print("\nSources given to the model:")
     for source in answer.sources:
         mark = "cited" if source.label in answer.cited_labels else "not cited"
         print(format_hit(source.hit, label=f"{source.label}, {mark}"))
-    return 0
 
 
 def open_store(settings: Settings):
@@ -148,7 +212,7 @@ def format_hit(hit: SearchHit, *, label: str | None = None) -> str:
         f"[{label or hit.rank}] score {hit.score:.3f} | {chunk.document_id} v{chunk.version} "
         f"| {chunk.section}"
     )
-    body = textwrap.indent(chunk.text.strip(), "    ")
+    body = textwrap.indent(chunk.text.strip(), INDENT)
     return f"{header}\n{body}\n"
 
 

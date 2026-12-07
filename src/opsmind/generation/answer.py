@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-from opsmind.generation.base import Generation, Generator, Message
+from opsmind.generation.base import Generation, Generator, Message, TextCallback
 from opsmind.models import SearchHit
 
 NOT_COVERED = "The provided policy documents do not answer this question."
@@ -133,14 +133,19 @@ class AnswerService:
         self._top_k = top_k
         self._max_tokens = max_tokens
 
-    def answer(self, question: str) -> Answer:
+    def answer(self, question: str, *, on_text: TextCallback | None = None) -> Answer:
+        """Answer one question. With ``on_text``, the answer is passed on as it is written."""
         hits = self._searcher.search(question, top_k=self._top_k)
         sources = label_sources(hits)
         if not sources:
             return Answer(question, NOT_COVERED, AnswerStatus.NO_SOURCES, (), (), (), None)
 
-        generation = self._generator.generate(
-            build_messages(question, sources), max_tokens=self._max_tokens
-        )
+        messages = build_messages(question, sources)
+        if on_text is None:
+            generation = self._generator.generate(messages, max_tokens=self._max_tokens)
+        else:
+            generation = self._generator.generate(
+                messages, max_tokens=self._max_tokens, on_text=on_text
+            )
         status, cited, unknown = classify(generation.text, sources, generation)
         return Answer(question, generation.text, status, sources, cited, unknown, generation)

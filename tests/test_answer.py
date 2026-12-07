@@ -52,8 +52,11 @@ class FakeGenerator:
         self.hit_token_limit = hit_token_limit
         self.calls = []
 
-    def generate(self, messages, *, max_tokens):
+    def generate(self, messages, *, max_tokens, on_text=None):
         self.calls.append((messages, max_tokens))
+        if on_text is not None:
+            for word in self.text.split(" "):
+                on_text(word + " ")
         return Generation(
             text=self.text,
             model="fake",
@@ -178,3 +181,12 @@ def test_answer_keeps_the_sources_shown_to_the_model():
         ("S1", "4. Carry-forward"),
         ("S2", "2. Annual entitlement"),
     ]
+
+
+def test_answer_can_be_streamed_while_it_is_written():
+    generator = FakeGenerator("Five days [S1].")
+    service = AnswerService(FixedSearcher(HITS), generator, top_k=3, max_tokens=200)
+    pieces = []
+    answer = service.answer("Can I carry leave forward?", on_text=pieces.append)
+    assert "".join(pieces).strip() == "Five days [S1]."
+    assert answer.status is AnswerStatus.ANSWERED

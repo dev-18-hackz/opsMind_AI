@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: float = Field(
         default=120.0, gt=0, description="How long to wait for Ollama before giving up."
     )
+    ollama_keep_alive: str = Field(
+        default="30m", description="How long Ollama keeps the model loaded after a question."
+    )
     answer_max_tokens: int = Field(
         default=256, ge=16, le=2048, description="Longest answer the model may write, in tokens."
     )
