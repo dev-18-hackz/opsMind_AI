@@ -113,13 +113,16 @@ or deployment. Every stage ends with a measured check.
 2. Stage 1, a real test set. **Done** (Step 28, commit `f989f5d`):
    6 documents, 61 questions, 24 held out. Baseline qwen2.5:1.5b: 36, 35,
    34/61.
-3. Stage 2, retrieval and what the model sees. **Step 29 written**:
-   document title and version in each passage, current versions only.
-   Next: hybrid search (BM25 + vector), a CPU re-ranker. Check: right
-   section first / in top 3 on held-out questions.
-4. Stage 3, catching wrong answers: per-sentence entailment (NLI) check,
-   question-to-passage relevance check for off-topic questions, 3B vs 7B on
-   the laptop GPU. Check: cited-but-wrong answers on held-out questions.
+3. Stage 2, retrieval and what the model sees. **Step 29 done** (commit
+   `3fa55f5`): document title and version in each passage, current versions
+   only. qwen2.5:3b: 48-49/61 in four runs (held out 14-15/24). Later:
+   hybrid search (BM25 + vector), a CPU re-ranker; retrieval now causes only
+   1 of 12 failures.
+4. Stage 3, catching wrong answers. **Step 30 written**: per-sentence
+   meaning check (NLI, MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli) flags
+   18/23 wrong answers (word overlap: 3/23) and 17/92 correct ones. Next:
+   real eval runs; then 3B vs 7B (Groq or laptop GPU); a relevance check for
+   off-topic questions; a yes/no check against the question.
 5. Stage 4, enterprise basics: PDF and Word ingestion with page numbers,
    versions and effective dates, per-document access control, audit log,
    structured logging, locked dependencies, type checking, security
@@ -151,16 +154,16 @@ or deployment. Every stage ends with a measured check.
 
 ## Current state
 
-Last updated: 2026-12-08 (Step 29).
+Last updated: 2026-12-08 (Step 30).
 
 - Modules: `models.py`, `config.py`, `ingestion/` (chunking, loader),
   `retrieval/` (embeddings, vector_store, chroma_store, retriever),
-  `generation/` (base, ollama, answer, attribution, cache),
+  `generation/` (base, ollama, answer, attribution, verification, cache),
   `evaluation/` (dataset, scoring, runner), `cli.py` (`index`, `search`,
   `ask`, `chat`, `eval`, `cache info|clear`).
-- Last commit `f989f5d` (Step 28). Step 29 written to the PC, not yet
-  committed: sandbox shows 243 fast and 8 integration tests passing. Needs
-  `opsmind index` (index format 2).
+- Last commit `3fa55f5` (Step 29). Step 30 written to the PC, not yet
+  committed: 253 fast and 9 integration tests in the sandbox. Index format
+  2. The meaning-check model (~370 MB) downloads on first use.
   Pytest markers `integration` (real embedding model) and `ollama` (needs
   Ollama running) are skipped by default.
 - Installed versions (office PC): torch 2.15.0+cpu, sentence-transformers
@@ -175,22 +178,24 @@ Last updated: 2026-12-08 (Step 29).
   text, so old answers are not reused).
 - Questions: `evals/questions.jsonl`, 61 (37 development, 24 held out,
   10 to refuse), with `document_id`/`document_version` per question.
-- Default answer style `opsmind_cites` (OpsMind attaches citations by word
-  overlap; refusals recognised by meaning). Recommended model qwen2.5:3b;
+- Default answer style `opsmind_cites`: OpsMind cites a sentence only if
+  the meaning check confirms it (word overlap if `verify_answers` is off);
+  refusals recognised by meaning. Recommended model qwen2.5:3b;
   `.env` on the temporary PC may still say 1.5B.
-- Results: old 13 questions 3B 12/13, 1.5B 9/13. New 61 questions, Step 28
-  code, 1.5B: 36, 35, 34 (differences of 2 or fewer are noise). No 3B run
-  on the new set yet.
+- Results on 61 questions: 1.5B on Step 28 34-36; 3B on Step 29 48-49
+  (four runs, very stable). 3B takes 9-15 s per answer on this PC.
 - Priority (Tushar, 2026-12-08): accuracy first, speed later. Hosted fast
   models (Groq free tier) postponed; never send real documents through a
   free tier. Model choice is set with `$env:OPSMIND_OLLAMA_MODEL` or
   `.env`; the eval's first line shows which model ran. Do not enable VS
   Code's `python.terminal.useEnvFile` (stale copies of `.env` override it).
 - Known problems, all seen in real runs or measurements:
-  - (Fixed in Step 29, to be measured) the model could not tell which
-    document a passage came from; superseded travel v1.0 was searched.
-  - Wrong meaning cited as supported; about 15 of 61 1.5B answers were
-    wrong yet every citation counted as "supported" ("full 20 days"; "carry forward
+  - (Step 30, to be measured on the PC) the word-overlap check was wrong
+    both ways: 4 wrong 3B answers "supported", 3 correct ones
+    "unsupported". The meaning check still misses "Yes, ..." answers whose
+    rest is true and off-topic answers copied from a real passage, and
+    flags about 1 in 5 correct answers. Earlier: about 15 of 61 1.5B
+    answers wrong yet "supported" ("full 20 days"; "carry forward
     provided it is written approval from HR").
   - Off-topic questions answered (salary hike).
   - Retrieval: carry-forward ranked second for "unused holiday days";

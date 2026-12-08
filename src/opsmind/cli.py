@@ -22,9 +22,10 @@ from opsmind.config import Settings, get_settings
 from opsmind.models import SearchHit
 
 STATUS_NOTES = {
-    "answered": "every sentence matches a source; check the facts against them",
-    "partly_supported": "some sentences match no source; check those before relying on them",
-    "unsupported": "WARNING: nothing in the answer matches the sources; do not rely on it",
+    "answered": "every sentence is confirmed by a passage; the passages are shown below",
+    "partly_supported": "some sentences are not confirmed by the passages; check those",
+    "unsupported": "WARNING: no sentence is confirmed by the passages; check the policy text",
+    "contradicted": "WARNING: a sentence contradicts the policy text; do not rely on this answer",
     "not_covered": "the model found no answer in the sources",
     "no_sources": "the search found no passages, so the model was not asked",
     "uncited": "WARNING: the answer cites no sources; do not rely on it",
@@ -140,7 +141,7 @@ def run_ask(settings: Settings, question: str, top_k: int) -> int:
 def run_chat(settings: Settings, top_k: int, read_line: Callable[[str], str] = input) -> int:
     from opsmind.generation.base import GenerationError
 
-    print("Loading the search model and the answer model (only once) ...")
+    print("Loading the search, meaning-check and answer models (only once) ...")
     loaded = load_answer_service(settings, top_k)
     if loaded is None:
         return 1
@@ -188,6 +189,7 @@ def run_eval(
     from opsmind.evaluation.dataset import load_questions
     from opsmind.evaluation.runner import file_sha256, run_evaluation, summarize, write_report
     from opsmind.generation.answer import system_prompt
+    from opsmind.generation.verification import NLI_MODEL, NLI_REVISION
     from opsmind.retrieval.embeddings import MODEL_NAME, MODEL_REVISION
 
     questions = load_questions(questions_path, split=split)[:limit]
@@ -213,6 +215,11 @@ def run_eval(
             system_prompt(settings.answer_style).encode()
         ).hexdigest(),
         "embedding_model": f"{MODEL_NAME}@{MODEL_REVISION}",
+        "verification_model": (
+            f"{NLI_MODEL}@{NLI_REVISION}"
+            if getattr(service, "verifier", None) is not None
+            else None
+        ),
         "index_superseded": settings.index_superseded,
         "evidence_passages": settings.evidence_passages,
         "evidence_min_score": settings.evidence_min_score,
@@ -278,6 +285,9 @@ def format_summary(summary: dict) -> str:
             f"(top passage alone: {part('baseline_required_facts')}; "
             f"passages shown first: {part('evidence_required_facts')})",
             f"  Forbidden claims      {summary['forbidden_claims']}",
+            f"  Flagged for checking  wrong answers {part('wrong_answers_flagged')}, "
+            f"correct answers {part('correct_answers_flagged')} "
+            "(wrong = forbidden claim, correct = passed)",
             f"  Supported citations   {part('supported_citations')}  "
             f"(sentences without a citation: {summary['uncited_sentences']})",
             f"  Right section found   first: {part('retrieval_hit_at_1')}, "
@@ -325,6 +335,12 @@ def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = Tru
         return None
     embedder = Embedder.load(settings.model_cache_dir)
     embedder.encode_one("warm-up")  # the first encoding is slow; do it before any question
+    verifier = None
+    if settings.verify_answers and settings.answer_style == "opsmind_cites":
+        from opsmind.generation.verification import NliScorer
+
+        verifier = NliScorer.load(settings.model_cache_dir)
+        verifier.score([("warm-up", "warm-up")])
     generator = OllamaGenerator(
         settings.ollama_model,
         base_url=settings.ollama_url,
@@ -352,6 +368,7 @@ def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = Tru
         evidence_passages=settings.evidence_passages,
         evidence_min_score=settings.evidence_min_score,
         cache=cache,
+        verifier=verifier,
     )
     return service, generator
 
@@ -387,8 +404,12 @@ def ask_and_print(service, question: str, *, echo_question: bool = True) -> None
         print("With sources added by OpsMind:")
         print(textwrap.indent(answer.text, INDENT))
         print()
+    contradicted = set(answer.contradicted_sentences)
     for sentence in answer.unsupported_sentences:
-        print(f"{INDENT}! Not found in the sources, check it: {sentence}")
+        if sentence in contradicted:
+            print(f"{INDENT}!! Contradicts the policy text: {sentence}")
+        else:
+            print(f"{INDENT}! Not confirmed by the passages, check it: {sentence}")
     if answer.unsupported_sentences:
         print()
     print(f"Status: {answer.status.value} ({STATUS_NOTES[answer.status.value]})")

@@ -49,9 +49,19 @@ def facts_present(facts: tuple[Fact, ...], text: str) -> tuple[str, ...]:
     return tuple(fact.name for fact in facts if fact.found_in(text))
 
 
+# The model gave an answer. How well the passages back it is reported separately
+# ("flagged"), so a cautious label on a correct answer is not counted as a failure.
+ANSWERING = (
+    AnswerStatus.ANSWERED,
+    AnswerStatus.PARTLY_SUPPORTED,
+    AnswerStatus.UNSUPPORTED,
+    AnswerStatus.CONTRADICTED,
+)
+
+
 def expected_behaviour(question: EvalQuestion, status: AnswerStatus) -> bool:
     if question.answerable:
-        return status in (AnswerStatus.ANSWERED, AnswerStatus.PARTLY_SUPPORTED)
+        return status in ANSWERING
     return status in (AnswerStatus.NOT_COVERED, AnswerStatus.NO_SOURCES)
 
 

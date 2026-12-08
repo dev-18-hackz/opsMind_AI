@@ -66,3 +66,7 @@ necessary, not sufficient, for real documents.
   documents. leave-001 also forbids making ordinary carry-forward conditional on HR approval
   ("provided it is written approval from Human Resources", qwen2.5:1.5b on 2026-12-07);
   leave-015 asks about this directly. Retrieval is now checked per document and version.
+- 2026-12-08 (Step 30): exp-010 also accepts "does not list the items" for the itemised-receipt
+  fact (qwen2.5:3b's correct answer was failed by the narrower pattern). Answers that the meaning
+  check flags (`partly_supported`, `unsupported`, `contradicted`) count as answering; how often
+  wrong and correct answers are flagged is reported separately.

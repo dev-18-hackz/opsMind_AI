@@ -3,6 +3,105 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-08 — Step 30: meaning check (NLI) on every answer sentence
+
+Measured first, in the sandbox, on 115 distinct saved answers from today's
+eight runs (1.5B on Step 28, 3B on Step 29; refusals left out). Labels from
+reading each answer: 23 contain a false claim (14 with forbidden claims plus
+9 found by reading, e.g. "you cannot keep the EUR 30 wine", "submitting by
+Tuesday is enough", "a EUR 20 gift card is within this limit"), 92 are
+correct (passed, or true but incomplete); gift-004 (3B) left out as
+borderline. Each sentence was checked against each of the 3 retrieved
+passages (the passages the answer was written from).
+
+| Check | Wrong answers flagged | Correct answers flagged | Time per pair (4 threads) |
+| --- | --- | --- | --- |
+| Word overlap (Step 26-29) | 3/22 | 11/93 | - |
+| cross-encoder/nli-deberta-v3-xsmall | ~20/22 | 66-80/93 | fast |
+| cross-encoder/nli-deberta-v3-small | 20/22 | 67-77/93 | 140 ms |
+| cross-encoder/nli-deberta-v3-base | 16-19/22 | 51-61/93 | 286 ms |
+| MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli | 17-18/22 | 18-33/93 | 199 ms |
+| MoritzLaurer/DeBERTa-v3-large-...-ling-wanli | 15-16/22 | 18-31/93 | slower |
+
+(The first rows used 22/93 before one label was corrected; ranges cover
+thresholds 0.3-0.7 and with/without the question.) Chosen:
+MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli (MIT, pinned revision
+`6f5cf0a`), entailment and contradiction thresholds 0.5, each passage
+separately, leading "Yes,"/"No," removed. Results changed little with the
+threshold, so the choice is not fragile; note the labels and thresholds were
+chosen on answers that include held-out questions.
+
+Integrated version re-checked on the same 115 answers through
+`cite_by_opsmind`: wrong answers flagged 18/23 (6 as contradicted, 6 partly
+supported, 6 unsupported), correct answers flagged 17/92 (2 contradicted).
+Median 0.58 s per answer (one 28 s outlier, most likely the first call
+before warm-up). Misses: two "Yes, ..." answers whose rest is true
+(leave-015, leave-016 1.5B), the off-topic salary answer (copies a real
+passage), and a superseded-version answer (old index). Most false flags
+are answers that apply a rule to the user's case ("No, you cannot go to the
+dinner", "you would not get the full 20 days").
+
+Done (written to the PC; sandbox: 253 fast and 9 integration tests pass):
+
+- `generation/verification.py`: `NliScorer` (pinned, local copy first,
+  float32 on CPU), `check_sentences` -> confirmed / contradicted /
+  not_confirmed per sentence, one batch per answer.
+- `cite_by_opsmind` with a verifier: a sentence is cited only if a passage
+  entails it; new status `contradicted`. Without a verifier, word overlap as
+  before, now also counting the document's title and version as support
+  (fixes sec-001).
+- Setting `verify_answers` (default on). `opsmind chat/ask/eval` load the
+  model once and warm it up; the CLI marks "!! Contradicts the policy text"
+  and "! Not confirmed by the passages".
+- Evaluation: `partly_supported`, `unsupported` and `contradicted` count as
+  answering; new summary line "Flagged for checking: wrong answers x/y,
+  correct answers x/y" (wrong = forbidden claim, correct = passed);
+  `results.jsonl` records each sentence's verdict and scores.
+- exp-010's fact also accepts "does not list the items" (evals/README.md).
+
+## 2026-12-08 — Step 29 measured: qwen2.5:3b, four runs
+
+Checks on the temporary PC: `ruff` clean, `pytest` 243 passed,
+`pytest -m integration` 8 passed, `opsmind index` 34 sections from 5
+documents (left out NEX-FIN-TRAVEL-001 v1.0). Commit `3fa55f5`, pushed.
+All four runs used qwen2.5:3b (the terminal variable was already set; no
+1.5B run on Step 29, and no 3B run on Step 28, so the gain cannot be split
+between Step 29 and the model).
+
+| Run | Passed | Development | Held out | Facts | Forbidden | Median time |
+| --- | --- | --- | --- | --- | --- | --- |
+| `20261208T160115Z` | 49/61 | 34/37 | 15/24 | 73/83 | 1 | 11.0 s |
+| `20261208T161628Z` | 48/61 | 34/37 | 14/24 | 72/83 | 1 | 8.8 s |
+| `20261208T162650Z` | 48/61 | 34/37 | 14/24 | 72/83 | 1 | 8.9 s |
+| `20261208T171424Z` | 49/61 | 34/37 | 15/24 | 73/83 | 1 | 14.6 s |
+
+Behaviour 56/61 in every run (refused 10/10); right section first 48/54,
+in top 3 53/54. Only gift-004 changed between runs. For comparison, 1.5B
+on Step 28: 34-36/61.
+
+The 12 failures of the last run, read one by one:
+
+- Correct answers marked `unsupported` by our word-overlap check (3):
+  trv-005 ("mileage rate ... EUR 0.30 per kilometre", overlap 0.4),
+  sec-010 ("give" vs "share"), and sec-001, a side effect of Step 29: the
+  model now names the document ("according to the Information Security
+  Policy (version 1.0)"), and those words are not in the passage text.
+- Wrong answers marked supported (4): sec-004 ("does not apply to
+  contractors as it ... applies to all employees, contractors ..."),
+  gift-002 ("you cannot keep the EUR 30 wine as it exceeds the limit of
+  EUR 20"), leave-016 ("submitting by Tuesday would meet the
+  requirement"), gift-006 (used the EUR 80 client-entertainment limit; the
+  gifts section was not retrieved at all).
+- Incomplete (3): leave-001 omits the HR exception, trv-006 omits the line
+  manager, exp-010 says the slip "does not list the items" instead of
+  "itemised" (correct; the fact pattern is too narrow).
+- By design or refusal (2): trv-008 (old version not searched), cross-001
+  (refused a two-document question although both passages were found).
+
+Conclusion: retrieval is no longer the main problem (only gift-006). The
+check that labels answers is wrong in both directions: it calls 4 wrong
+answers supported and 3 correct ones unsupported.
+
 ## 2026-12-08 — Step 29: document names in the prompt, current versions only
 
 Step 28 verified on the temporary PC: `ruff` clean, `pytest` 235 passed,

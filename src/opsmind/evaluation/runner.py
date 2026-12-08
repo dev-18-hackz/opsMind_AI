@@ -30,6 +30,8 @@ class QuestionResult:
     search_seconds: float = 0.0  # until the passages could be shown
     kind: str = ""
     split: str = ""
+    # Meaning check per sentence: (verdict, label, entailment, contradiction, sentence).
+    checks: tuple[tuple, ...] = ()
 
 
 def run_evaluation(
@@ -62,6 +64,16 @@ def run_evaluation(
                 search_seconds=reply.search_seconds,
                 kind=question.kind,
                 split=question.split,
+                checks=tuple(
+                    (
+                        c.verdict.value,
+                        c.label,
+                        round(c.entailment, 3),
+                        round(c.contradiction, 3),
+                        c.sentence,
+                    )
+                    for c in reply.checks
+                ),
             )
         results.append(result)
         if progress:
@@ -134,6 +146,7 @@ def summarize(questions: Sequence[EvalQuestion], results: Sequence[QuestionResul
         "search_seconds_median": (
             round(statistics.median(searched), 3) if (searched := _searched(results)) else None
         ),
+        **_flagging(results),
         "passed_by_split": _passed_by(results, lambda r: r.split),
         "passed_by_kind": _passed_by(results, lambda r: r.kind or "(no kind)"),
     }
@@ -149,6 +162,26 @@ def _passed_by(results: Sequence[QuestionResult], group: Callable[[QuestionResul
         for name, members in groups.items()
     }
     return dict(sorted(fractions.items(), key=lambda item: (item[1]["rate"], item[0])))
+
+
+FLAGGED = ("partly_supported", "unsupported", "contradicted")
+
+
+def _flagging(results: Sequence[QuestionResult]) -> dict:
+    """How often answers were flagged for checking, for wrong and for correct answers.
+
+    "Wrong" means the answer makes a forbidden claim; "correct" means it passed.
+    A good check flags the first and leaves the second alone.
+    """
+    answered = [r for r in results if r.answerable and r.score.behaviour_correct]
+    wrong = [r for r in answered if r.score.forbidden_found]
+    correct = [r for r in answered if r.score.passed]
+    return {
+        "wrong_answers_flagged": _fraction(sum(r.status in FLAGGED for r in wrong), len(wrong)),
+        "correct_answers_flagged": _fraction(
+            sum(r.status in FLAGGED for r in correct), len(correct)
+        ),
+    }
 
 
 def _searched(results: Sequence[QuestionResult]) -> list[float]:

@@ -70,6 +70,10 @@ class Settings(BaseSettings):
         le=1.0,
         description="Passages scoring lower are not shown first (they are not about the question).",
     )
+    verify_answers: bool = Field(
+        default=True,
+        description="Check each answer sentence against the passages with an NLI model.",
+    )
     answer_cache: bool = Field(
         default=True, description="Reuse saved answers to questions asked before."
     )

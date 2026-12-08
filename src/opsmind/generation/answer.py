@@ -37,6 +37,14 @@ from opsmind.generation.attribution import (
 )
 from opsmind.generation.base import Generation, Generator, Message, TextCallback
 from opsmind.generation.cache import AnswerCache, normalise_question
+from opsmind.generation.verification import (
+    PairScorer,
+    Passage,
+    SentenceCheck,
+    Verdict,
+    check_sentences,
+    needs_check,
+)
 from opsmind.models import SearchHit
 
 AnswerStyle = Literal["opsmind_cites", "model_cites"]
@@ -80,6 +88,7 @@ class AnswerStatus(StrEnum):
     ANSWERED = "answered"  # every sentence matches a source (or, in model_cites, cites one)
     PARTLY_SUPPORTED = "partly_supported"  # some sentences match no source: check them
     UNSUPPORTED = "unsupported"  # no sentence matches any source
+    CONTRADICTED = "contradicted"  # the meaning check found a sentence the passages contradict
     NOT_COVERED = "not_covered"  # the model said the sources do not answer the question
     NO_SOURCES = "no_sources"  # retrieval found nothing, so the model was not asked
     UNCITED = "uncited"  # model_cites only: an answer without any source labels
@@ -108,6 +117,11 @@ class Answer:
     evidence: tuple[LabelledSource, ...] = ()  # passages shown before the answer
     search_seconds: float = 0.0  # time to find the passages
     from_cache: bool = False  # reused from an earlier identical question
+    checks: tuple[SentenceCheck, ...] = ()  # meaning check per sentence, when it ran
+
+    @property
+    def contradicted_sentences(self) -> tuple[str, ...]:
+        return tuple(c.sentence for c in self.checks if c.verdict is Verdict.CONTRADICTED)
 
 
 EvidenceCallback = Callable[[tuple[LabelledSource, ...], float], None]
@@ -210,10 +224,18 @@ def classify(
 
 
 def cite_by_opsmind(
-    question: str, sources: tuple[LabelledSource, ...], generation: Generation
+    question: str,
+    sources: tuple[LabelledSource, ...],
+    generation: Generation,
+    verifier: PairScorer | None = None,
 ) -> Answer:
-    """opsmind_cites style: attach the best-supporting source to each sentence."""
+    """opsmind_cites style: attach the best-supporting source to each sentence.
+
+    With a ``verifier`` the meaning check decides: a sentence is cited only if a
+    passage entails it. Without one, word overlap decides (the earlier behaviour).
+    """
     raw = generation.text
+    checks: tuple[SentenceCheck, ...] = ()
     if generation.hit_token_limit:
         status, text, labels, unsupported = AnswerStatus.CUT_OFF, raw, (), ()
     elif is_not_covered(raw):
@@ -224,11 +246,21 @@ def cite_by_opsmind(
             (),
         )
     else:
-        sentences = attribute(raw, [(s.label, s.hit.chunk.text) for s in sources])
+        sentences = attribute(raw, [(s.label, passage_text(s)) for s in sources])
+        if verifier is not None:
+            to_check = [s.text for s in sentences if needs_check(s.text)]
+            checks = check_sentences(to_check, [as_passage(s) for s in sources], verifier)
+            confirmed = {c.sentence: c.label for c in checks if c.verdict is Verdict.CONFIRMED}
+            sentences = [
+                replace(s, label=confirmed.get(s.text), needs_source=needs_check(s.text))
+                for s in sentences
+            ]
         text = render(sentences)
         labels = tuple(dict.fromkeys(s.label for s in sentences if s.label))
         unsupported = tuple(s.text for s in sentences if s.needs_source and s.label is None)
-        if not labels:
+        if any(c.verdict is Verdict.CONTRADICTED for c in checks):
+            status = AnswerStatus.CONTRADICTED
+        elif not labels:
             status = AnswerStatus.UNSUPPORTED
         elif unsupported:
             status = AnswerStatus.PARTLY_SUPPORTED
@@ -245,7 +277,23 @@ def cite_by_opsmind(
         raw_text=raw,
         unsupported_sentences=unsupported,
         style="opsmind_cites",
+        checks=checks,
     )
+
+
+def passage_text(source: LabelledSource) -> str:
+    """A passage plus its document's title and version.
+
+    Answers often name the document ("according to the Information Security Policy
+    (version 1.0)"); those words are support too, not invented content.
+    """
+    chunk = source.hit.chunk
+    return f"{chunk.title} version {chunk.version}\n{chunk.text}" if chunk.title else chunk.text
+
+
+def as_passage(source: LabelledSource) -> Passage:
+    chunk = source.hit.chunk
+    return Passage(source.label, chunk.title, chunk.version, chunk.text)
 
 
 class AnswerService:
@@ -262,6 +310,7 @@ class AnswerService:
         evidence_passages: int = 2,
         evidence_min_score: float = 0.3,
         cache: AnswerCache | None = None,
+        verifier: PairScorer | None = None,
     ) -> None:
         self._searcher = searcher
         self._generator = generator
@@ -271,6 +320,7 @@ class AnswerService:
         self._evidence_passages = evidence_passages
         self._evidence_min_score = evidence_min_score
         self.cache = cache
+        self.verifier = verifier
 
     def answer(
         self,
@@ -326,7 +376,7 @@ class AnswerService:
                 self.cache.put(question, key_messages, generation)
 
         if self.style == "opsmind_cites":
-            answer = cite_by_opsmind(question, sources, generation)
+            answer = cite_by_opsmind(question, sources, generation, self.verifier)
         else:
             status, cited, unknown = classify(generation.text, sources, generation)
             answer = Answer(

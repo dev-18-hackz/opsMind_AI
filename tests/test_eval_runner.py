@@ -95,3 +95,37 @@ def test_passes_are_grouped_by_split_and_kind_weakest_first():
     printed = format_summary(summary)
     assert "Passed by split       development 1/2, held_out 1/1" in printed
     assert "missing" in printed
+
+
+def test_flagging_is_reported_for_wrong_and_correct_answers():
+    from dataclasses import replace
+
+    from opsmind.evaluation.dataset import Fact
+    from opsmind.generation.verification import SentenceCheck, Verdict
+
+    full = replace(
+        DAYS,
+        id="full",
+        question="July joiner?",
+        forbidden=(Fact("full 20 days", (re.compile(r"full 20", re.I),)),),
+    )
+
+    def answers(question: str) -> Answer:
+        reply = fake_answer("How many days?")
+        if question == "July joiner?":
+            check = SentenceCheck("You get the full 20 days.", Verdict.CONTRADICTED, "S1", 0.0, 0.9)
+            return replace(
+                reply,
+                text="You get the full 20 days.",
+                status=AnswerStatus.CONTRADICTED,
+                checks=(check,),
+            )
+        return reply
+
+    results = run_evaluation([DAYS, full], answers)
+    assert results[1].score.behaviour_correct  # a flagged answer is still an answer
+    assert results[1].checks == (("contradicted", "S1", 0.0, 0.9, "You get the full 20 days."),)
+    summary = summarize([DAYS, full], results)
+    assert summary["wrong_answers_flagged"] == {"found": 1, "total": 1, "rate": 1.0}
+    assert summary["correct_answers_flagged"] == {"found": 0, "total": 1, "rate": 0.0}
+    assert "Flagged for checking  wrong answers 1/1, correct answers 0/1" in format_summary(summary)
