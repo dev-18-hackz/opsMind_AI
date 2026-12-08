@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from opsmind.generation.answer import (
@@ -108,6 +110,9 @@ def test_find_citations(text, expected):
         ("The policy does not specify sick leave, but it is usually 10 days.", False),
         ("Submitting a request does not mean it is approved.", False),
         ("The policy does not apply to contractors.", False),
+        # sec-002 (qwen2.5:1.5b, 2026-12-08): an answer to "Do I have to ...?", not a refusal.
+        ("No, the policy does not specify a change schedule for passwords.", False),
+        ("Yes. The documents do not say otherwise.", False),
     ],
 )
 def test_is_not_covered_recognises_refusals_by_meaning(text, expected):
@@ -216,7 +221,14 @@ def test_plain_style_prompt_has_no_citation_rules_or_labels():
     system, user = build_messages("Q?", label_sources(HITS), "opsmind_cites")
     assert system.content == PLAIN_SYSTEM_PROMPT
     assert "[S1]" not in system.content and 'id="S1"' not in user.content
-    assert '<source section="4. Carry-forward">' in user.content
+    assert '<source document="DOC v1" section="4. Carry-forward">' in user.content
+
+
+def test_each_passage_names_its_document_by_title_and_version():
+    titled = SearchHit(replace(HITS[0].chunk, title="Annual Leave Policy"), 0.9, 1)
+    for style in ("opsmind_cites", "model_cites"):
+        _, user = build_messages("Q?", label_sources([titled]), style)
+        assert 'document="Annual Leave Policy (version 1)"' in user.content
 
 
 def test_default_style_is_opsmind_cites():

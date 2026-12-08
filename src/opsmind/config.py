@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     collection_name: str = Field(
         default="opsmind_chunks", min_length=3, description="ChromaDB collection name."
     )
+    index_superseded: bool = Field(
+        default=False,
+        description="Also index documents marked superseded (normally only current versions).",
+    )
     top_k: int = Field(default=3, ge=1, le=20, description="Number of chunks returned per search.")
     model_cache_dir: Path | None = Field(
         default=None,

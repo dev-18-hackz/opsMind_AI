@@ -8,7 +8,7 @@ from typing import Protocol
 import numpy as np
 
 from opsmind.ingestion.chunking import chunk_by_section
-from opsmind.ingestion.loader import load_directory
+from opsmind.ingestion.loader import load_directory, select_current
 from opsmind.models import Chunk, SearchHit
 
 
@@ -32,16 +32,32 @@ class VectorStore(Protocol):
 class IndexReport:
     documents: int
     chunks: int
+    skipped: tuple[str, ...] = ()  # superseded documents left out, as "ID vVERSION"
 
 
-def build_index(documents_dir: Path, store: VectorStore, encoder: TextEncoder) -> IndexReport:
-    """Load every document in the folder, split it into sections, and add them to the store."""
+def build_index(
+    documents_dir: Path,
+    store: VectorStore,
+    encoder: TextEncoder,
+    *,
+    include_superseded: bool = False,
+) -> IndexReport:
+    """Load the documents in the folder, split them into sections, and add them to the store.
+
+    Superseded versions are left out unless ``include_superseded`` is set, so that an
+    old rule is never given to the model as a current one.
+    """
     documents = load_directory(documents_dir)
     if not documents:
         raise ValueError(f"No .txt documents found in {documents_dir}.")
-    chunks = [chunk for document in documents for chunk in chunk_by_section(document)]
+    current, superseded = select_current(documents)
+    chosen = documents if include_superseded else current
+    chunks = [chunk for document in chosen for chunk in chunk_by_section(document)]
     store.add(chunks, encoder.encode([chunk.text for chunk in chunks]))
-    return IndexReport(documents=len(documents), chunks=len(chunks))
+    skipped = (
+        () if include_superseded else tuple(f"{d.document_id} v{d.version}" for d in superseded)
+    )
+    return IndexReport(documents=len(chosen), chunks=len(chunks), skipped=skipped)
 
 
 class Retriever:

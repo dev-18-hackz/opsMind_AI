@@ -57,7 +57,9 @@ PLAIN_SYSTEM_PROMPT = f"""Answer the question using only the policy passages pro
 - If the passages do not answer the question, reply with exactly: {NOT_COVERED}
 - Otherwise answer in one to three short sentences, including any limits, dates, conditions \
 and exceptions the passages give.
-- Do not add anything the passages do not say. Do not calculate or estimate."""
+- Do not add anything the passages do not say. Do not calculate or estimate.
+- Passages can come from different policy documents. Use only passages from the policy \
+the question is about."""
 
 _TRAILING_CITATIONS = re.compile(r"(?:\s*\[\s*S\d+(?:\s*[,;]\s*S\d+)*\s*\])+\s*$")
 # "The document does not specify ...", "... is not mentioned in the policy".
@@ -69,6 +71,9 @@ _REFUSAL = re.compile(
     r"(?:provided\s+)?(?:documents?|polic(?:y|ies)|sources?|passages?)\b",
     re.IGNORECASE,
 )
+
+# "No, the policy does not specify a fixed schedule" answers a yes/no question.
+_YES_OR_NO = re.compile(r"\W*(?:yes|no)\b", re.IGNORECASE)
 
 
 class AnswerStatus(StrEnum):
@@ -140,13 +145,18 @@ def build_messages(
         chunk = source.hit.chunk
         # Stop passage text from closing its own block early.
         text = chunk.text.strip().replace("</source>", "</ source>")
+        # Without the document's name, "1. Scope" from two policies looks the same.
+        document = (
+            f"{chunk.title} (version {chunk.version})"
+            if chunk.title
+            else (f"{chunk.document_id} v{chunk.version}")
+        )
         if style == "model_cites":
             opening = (
-                f'<source id="{source.label}" document="{chunk.document_id} v{chunk.version}" '
-                f'section="{chunk.section}">'
+                f'<source id="{source.label}" document="{document}" section="{chunk.section}">'
             )
         else:
-            opening = f'<source section="{chunk.section}">'
+            opening = f'<source document="{document}" section="{chunk.section}">'
         blocks.append(f"{opening}\n{text}\n</source>")
     heading = "Sources" if style == "model_cites" else "Passages"
     user = f"{heading}:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question.strip()}"
@@ -174,6 +184,7 @@ def is_not_covered(text: str, *, exact_only: bool = False) -> bool:
     return (
         bool(_REFUSAL.search(plain))
         and not re.search(r"\d", plain)
+        and not _YES_OR_NO.match(plain)
         and len(split_sentences(plain)) <= 2
     )
 

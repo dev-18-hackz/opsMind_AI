@@ -34,6 +34,7 @@ def chunk_by_section(document: Document) -> list[Chunk]:
             start_char=start,
             end_char=end,
             text=text[start:end],
+            title=document.title,
         )
         for index, (start, end) in enumerate(pairwise(boundaries))
     ]

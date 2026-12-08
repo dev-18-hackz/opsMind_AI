@@ -110,12 +110,13 @@ or deployment. Every stage ends with a measured check.
 
 1. Foundation, ingestion and retrieval, generation with Ollama, evaluation
    runner, passages shown first, answer cache. **Done** (Phases 1-3).
-2. Stage 1, a real test set. **Step 28 written** (6 documents, 61 questions,
-   24 held out). Remaining: real eval runs with qwen2.5:3b (x2-3).
-3. Stage 2, retrieval: current versions only (metadata `status`), section
-   heading and document title in each indexed passage, hybrid search (BM25
-   + vector), a CPU re-ranker. Check: right section first / in top 3 on
-   held-out questions.
+2. Stage 1, a real test set. **Done** (Step 28, commit `f989f5d`):
+   6 documents, 61 questions, 24 held out. Baseline qwen2.5:1.5b: 36, 35,
+   34/61.
+3. Stage 2, retrieval and what the model sees. **Step 29 written**:
+   document title and version in each passage, current versions only.
+   Next: hybrid search (BM25 + vector), a CPU re-ranker. Check: right
+   section first / in top 3 on held-out questions.
 4. Stage 3, catching wrong answers: per-sentence entailment (NLI) check,
    question-to-passage relevance check for off-topic questions, 3B vs 7B on
    the laptop GPU. Check: cited-but-wrong answers on held-out questions.
@@ -150,22 +151,25 @@ or deployment. Every stage ends with a measured check.
 
 ## Current state
 
-Last updated: 2026-12-08.
+Last updated: 2026-12-08 (Step 29).
 
 - Modules: `models.py`, `config.py`, `ingestion/` (chunking, loader),
   `retrieval/` (embeddings, vector_store, chroma_store, retriever),
   `generation/` (base, ollama, answer, attribution, cache),
   `evaluation/` (dataset, scoring, runner), `cli.py` (`index`, `search`,
   `ask`, `chat`, `eval`, `cache info|clear`).
-- Last commit `24eefa7` (Step 27). Step 28 written to the PC, not yet
-  committed: sandbox shows 235 fast tests and 8 integration tests passing.
+- Last commit `f989f5d` (Step 28). Step 29 written to the PC, not yet
+  committed: sandbox shows 243 fast and 8 integration tests passing. Needs
+  `opsmind index` (index format 2).
   Pytest markers `integration` (real embedding model) and `ollama` (needs
   Ollama running) are skipped by default.
 - Installed versions (office PC): torch 2.15.0+cpu, sentence-transformers
   6.3.0, transformers 5.26.0, numpy 2.5.5, chromadb 1.5.9. Ollama 0.40.21;
   models `qwen2.5:3b` and `qwen2.5:1.5b`.
 - Documents (`data/sample/`, all synthetic): leave, expenses, travel v1.0
-  (superseded) and v2.0 (current), security, gifts. 41 sections. Index in
+  (superseded) and v2.0 (current), security, gifts. 41 sections; 34 are
+  indexed (superseded versions left out unless
+  `OPSMIND_INDEX_SUPERSEDED=true`). Index in
   `data/index`, answer cache in `data/cache/` (both git-ignored); after
   changing documents run `opsmind index` (the cache key includes passage
   text, so old answers are not reused).
@@ -174,11 +178,19 @@ Last updated: 2026-12-08.
 - Default answer style `opsmind_cites` (OpsMind attaches citations by word
   overlap; refusals recognised by meaning). Recommended model qwen2.5:3b;
   `.env` on the temporary PC may still say 1.5B.
-- Results so far on the old 13 questions: 3B 12/13, 1.5B 9/13. On the new
-  set only the retrieval baseline exists (PROGRESS.md 2026-12-08).
+- Results: old 13 questions 3B 12/13, 1.5B 9/13. New 61 questions, Step 28
+  code, 1.5B: 36, 35, 34 (differences of 2 or fewer are noise). No 3B run
+  on the new set yet.
+- Priority (Tushar, 2026-12-08): accuracy first, speed later. Hosted fast
+  models (Groq free tier) postponed; never send real documents through a
+  free tier. Model choice is set with `$env:OPSMIND_OLLAMA_MODEL` or
+  `.env`; the eval's first line shows which model ran. Do not enable VS
+  Code's `python.terminal.useEnvFile` (stale copies of `.env` override it).
 - Known problems, all seen in real runs or measurements:
-  - Superseded travel v1.0 ranks first for 4 of 10 travel questions.
-  - Wrong meaning cited as supported ("full 20 days"; "carry forward
+  - (Fixed in Step 29, to be measured) the model could not tell which
+    document a passage came from; superseded travel v1.0 was searched.
+  - Wrong meaning cited as supported; about 15 of 61 1.5B answers were
+    wrong yet every citation counted as "supported" ("full 20 days"; "carry forward
     provided it is written approval from HR").
   - Off-topic questions answered (salary hike).
   - Retrieval: carry-forward ranked second for "unused holiday days";

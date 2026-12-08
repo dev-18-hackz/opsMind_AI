@@ -3,6 +3,65 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-08 — Step 29: document names in the prompt, current versions only
+
+Step 28 verified on the temporary PC: `ruff` clean, `pytest` 235 passed,
+`pytest -m integration` 8 passed, `opsmind index` 41 sections from 6
+documents; commit `f989f5d`, pushed. Search on the PC matched the sandbox
+(right section first 44/54, in top 3 53/54).
+
+Baseline, qwen2.5:1.5b, Step 28 code, three runs (`.env` and the terminal
+still selected 1.5B; the planned 3B baseline was not run):
+
+| Run | Passed | Development | Held out | Behaviour | Facts | Forbidden | Median time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 (`20261208T142409Z`) | 36/61 | 25/37 | 11/24 | 57/61 | 55/83 | 10 | 4.46 s |
+| 2 (`20261208T143102Z`) | 35/61 | 24/37 | 11/24 | 55/61 | 56/83 | 8 | 4.10 s |
+| 3 (`20261208T143537Z`) | 34/61 | 23/37 | 11/24 | 54/61 | 56/83 | 9 | 3.52 s |
+
+- Same settings, four questions changed result between runs (trv-005,
+  exp-009, gift-005, off-001): differences of 2 or fewer on 61 questions
+  are noise.
+- All 51-54 citations were "supported", yet about 15 answers per run were
+  wrong ("you receive the full 20 days", "you can accept a EUR 20 gift
+  card", "hotel limit is EUR 150", "the security policy does not apply to
+  contractors"). Word-overlap support says nothing about correctness.
+- Cause found by reading the answers: in the default style each passage
+  reached the model as `<source section="1. Scope">` with no document name
+  or version, harmless with one document, misleading with six (sec-004,
+  cross-001, trv-002/005/008, gift-006). Superseded travel v1.0 was also
+  searched.
+- Our own mistakes: sec-002 "No, the policy does not specify a change
+  schedule ..." was taken as a refusal; sec-010 "No, you should not give
+  your password to IT support" was marked unsupported ("give" vs
+  "share"; left for the Stage 3 meaning check).
+- Decision (Tushar): accuracy first, speed later. Hosted models (Groq free
+  tier, ~1,000 tokens/s for gpt-oss-20b) discussed and postponed; never
+  send real company documents through a free tier.
+
+Done (written to the PC; sandbox: 243 fast and 8 integration tests pass):
+
+- `Chunk.title`; chunks and the Chroma index store the document title.
+  Each passage now reaches the model as
+  `<source document="Business Travel Policy (version 2.0)" section="4. Hotels">`
+  (both styles). One prompt rule added: passages can come from different
+  policies; use only those about the question.
+- `loader.select_current`: metadata `status` is `current` (default) or
+  `superseded`; anything else is an error naming the file; two current
+  versions of one document are an error. `build_index` leaves superseded
+  versions out unless `OPSMIND_INDEX_SUPERSEDED=true`; `opsmind index`
+  prints what it left out.
+- Index format 2 recorded in the collection: an index built before Step 29
+  is refused with "Rebuild the index with: opsmind index".
+- A reply starting with yes/no is never taken as a refusal.
+- Eval summary: kind column fits the longest name; run info records
+  `index_superseded`.
+
+Search with current versions only (sandbox, real search model): right
+section first 30 -> 32/33 (development), 14 -> 16/21 (held out); in top 3
+unchanged (33/33, 20/21). Known loss: trv-008 ("did the hotel limit
+change?") cannot pass while old versions are not searched.
+
 ## 2026-12-08 — Step 28: a real test set (6 documents, 61 questions)
 
 Decision (2026-12-07 evening, Tushar): make OpsMind accurate and

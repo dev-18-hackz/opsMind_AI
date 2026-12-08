@@ -94,11 +94,18 @@ def run_index(settings: Settings) -> int:
     embedder = Embedder.load(settings.model_cache_dir)
     if delete_collection(settings.index_dir, settings.collection_name):
         print(f"Removed the previous index '{settings.collection_name}'.")
-    report = build_index(settings.documents_dir, open_store(settings), embedder)
+    report = build_index(
+        settings.documents_dir,
+        open_store(settings),
+        embedder,
+        include_superseded=settings.index_superseded,
+    )
     print(
         f"Indexed {report.chunks} sections from {report.documents} document(s) "
         f"in {settings.documents_dir} into {settings.index_dir}."
     )
+    if report.skipped:
+        print(f"Left out superseded version(s): {', '.join(report.skipped)}.")
     return 0
 
 
@@ -206,6 +213,7 @@ def run_eval(
             system_prompt(settings.answer_style).encode()
         ).hexdigest(),
         "embedding_model": f"{MODEL_NAME}@{MODEL_REVISION}",
+        "index_superseded": settings.index_superseded,
         "evidence_passages": settings.evidence_passages,
         "evidence_min_score": settings.evidence_min_score,
         "answer_cache": False,
@@ -258,6 +266,7 @@ def format_summary(summary: dict) -> str:
         value = summary[key]
         return f"{value['found']}/{value['total']}" if value["total"] else "n/a"
 
+    width = max((len(name) for name in summary["passed_by_kind"]), default=0)
     return "\n".join(
         [
             f"Summary of {summary['questions']} question(s), {summary['errors']} error(s):",
@@ -279,7 +288,7 @@ def format_summary(summary: dict) -> str:
             f"  Passed by split       {_groups(summary['passed_by_split'])}",
             "  Passed by kind        (weakest first)",
             *(
-                f"    {name:<26}{value['found']}/{value['total']}"
+                f"    {name:<{width}}  {value['found']}/{value['total']}"
                 for name, value in summary["passed_by_kind"].items()
             ),
         ]
@@ -422,12 +431,16 @@ def open_store(settings: Settings):
 def format_hit(hit: SearchHit, *, label: str | None = None, body: bool = True) -> str:
     chunk = hit.chunk
     header = (
-        f"[{label or hit.rank}] score {hit.score:.3f} | {chunk.document_id} v{chunk.version} "
-        f"| {chunk.section}"
+        f"[{label or hit.rank}] score {hit.score:.3f} | {_document_name(chunk)} | {chunk.section}"
     )
     if not body:
         return f"{header} (shown above)"
     return f"{header}\n{textwrap.indent(chunk.text.strip(), INDENT)}\n"
+
+
+def _document_name(chunk) -> str:
+    name = f"{chunk.document_id} v{chunk.version}"
+    return f"{chunk.title} ({name})" if chunk.title else name
 
 
 if __name__ == "__main__":

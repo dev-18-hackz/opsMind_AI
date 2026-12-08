@@ -10,6 +10,9 @@ from opsmind.models import Chunk, SearchHit
 from opsmind.retrieval.vector_store import check_top_k, check_vectors
 
 DEFAULT_COLLECTION = "opsmind_chunks"
+# Raise when what the index stores changes, so an older index is rebuilt, not misread.
+# 2: chunks store the document title; superseded documents are left out by default.
+INDEX_FORMAT = "2"
 
 
 class ChromaVectorStore:
@@ -28,7 +31,11 @@ class ChromaVectorStore:
         collection_name: str = DEFAULT_COLLECTION,
     ) -> None:
         self._client = _open_client(path)
-        expected = {"embedding_model": embedding_model, "embedding_revision": embedding_revision}
+        expected = {
+            "embedding_model": embedding_model,
+            "embedding_revision": embedding_revision,
+            "index_format": INDEX_FORMAT,
+        }
         self._collection = self._client.get_or_create_collection(
             collection_name,
             embedding_function=None,
@@ -39,7 +46,7 @@ class ChromaVectorStore:
         if recorded != expected:
             raise ValueError(
                 f"Collection {collection_name!r} was built with {recorded}, not {expected}. "
-                "Rebuild the index or use a different collection name."
+                "Rebuild the index with: opsmind index"
             )
 
     def __len__(self) -> int:
@@ -115,6 +122,7 @@ def _open_client(path: Path):
 def _chunk_metadata(chunk: Chunk) -> dict[str, str | int]:
     return {
         "document_id": chunk.document_id,
+        "title": chunk.title,
         "version": chunk.version,
         "section": chunk.section,
         "chunk_index": chunk.chunk_index,
@@ -133,4 +141,5 @@ def _chunk_from(chunk_id: str, text: str, metadata: dict) -> Chunk:
         start_char=int(metadata["start_char"]),
         end_char=int(metadata["end_char"]),
         text=text,
+        title=str(metadata.get("title", "")),
     )

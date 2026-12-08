@@ -26,6 +26,7 @@ def make_chunk(chunk_id: str, index: int = 0) -> Chunk:
         start_char=index * 10,
         end_char=index * 10 + 7,
         text=f"Text {chunk_id}",
+        title="Test Policy",
     )
 
 
@@ -68,6 +69,18 @@ def test_index_survives_reopening(store, tmp_path):
 def test_reopening_with_a_different_embedding_model_is_refused(store, tmp_path):
     with pytest.raises(ValueError, match="Rebuild the index"):
         open_store(tmp_path, model="another-model")
+
+
+def test_an_index_built_before_titles_were_stored_must_be_rebuilt(tmp_path):
+    from opsmind.retrieval.chroma_store import _open_client
+
+    _open_client(tmp_path).create_collection(
+        "opsmind_chunks",
+        embedding_function=None,
+        metadata={"embedding_model": "test-model", "embedding_revision": "rev-1"},
+    )
+    with pytest.raises(ValueError, match="opsmind index"):
+        open_store(tmp_path)
 
 
 def test_empty_store_returns_no_hits(tmp_path):

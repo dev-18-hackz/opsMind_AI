@@ -31,6 +31,7 @@ class Chunk:
     start_char: int
     end_char: int
     text: str
+    title: str = ""  # the document's title, shown to the model next to the passage
 
 
 @dataclass(frozen=True)

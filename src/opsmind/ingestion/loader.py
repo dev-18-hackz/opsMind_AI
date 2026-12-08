@@ -11,6 +11,8 @@ from pathlib import Path
 from opsmind.models import Document
 
 REQUIRED_FIELDS = ("document_id", "title", "version")
+# Optional metadata field "status". A document without it counts as current.
+STATUSES = ("current", "superseded")
 
 
 def metadata_path_for(text_path: Path) -> Path:
@@ -74,3 +76,34 @@ def load_directory(directory: Path) -> list[Document]:
             )
         seen[key] = document.source
     return documents
+
+
+def document_status(document: Document) -> str:
+    """``current`` or ``superseded``; missing means current. Other values are rejected."""
+    status = document.metadata.get("status", "current")
+    if status not in STATUSES:
+        raise ValueError(
+            f"{document.source}: status must be one of {', '.join(STATUSES)}, not {status!r}."
+        )
+    return status
+
+
+def select_current(documents: list[Document]) -> tuple[list[Document], list[Document]]:
+    """Split documents into (current, superseded).
+
+    Old versions must not be given to the model as if they were today's rules, so only
+    current documents are indexed by default. Two current versions of the same document
+    are an error: nobody could tell which one applies.
+    """
+    current = [d for d in documents if document_status(d) == "current"]
+    superseded = [d for d in documents if document_status(d) == "superseded"]
+    seen: dict[str, Document] = {}
+    for document in current:
+        if document.document_id in seen:
+            other = seen[document.document_id]
+            raise ValueError(
+                f"{document.source} and {other.source} are both current versions of "
+                f'{document.document_id}; mark the older one "status": "superseded".'
+            )
+        seen[document.document_id] = document
+    return current, superseded
