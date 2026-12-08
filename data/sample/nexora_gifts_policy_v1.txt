@@ -1,0 +1,23 @@
+SYNTHETIC TRAINING DOCUMENT — NOT A REAL COMPANY POLICY
+
+Company: Nexora Technologies (fictional)
+Document ID: NEX-LEG-GIFT-001
+Title: Gifts and Hospitality Policy
+Version: 1.0
+Effective date: 2026-01-01
+Owner: Legal and Compliance
+
+1. Scope
+This policy applies to all employees of fictional Nexora Technologies when they give or receive gifts or hospitality in connection with their work.
+
+2. Accepting gifts
+Employees may accept gifts with a total value of up to EUR 50 per giver per calendar year. Gifts above this value must be politely declined or handed to Legal and Compliance. Cash and cash equivalents, such as gift cards and vouchers, must never be accepted, whatever their value.
+
+3. Gift register
+Every accepted gift with a value above EUR 20 must be recorded in the gift register within 5 working days of receiving it.
+
+4. Public officials
+Employees must not offer or give any gift or hospitality to a public official, of any value, without written approval from Legal and Compliance.
+
+5. Open tenders
+Employees must not accept any gift or hospitality from a supplier that is taking part in an open tender with Nexora, whatever its value.

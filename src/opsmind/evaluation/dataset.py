@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from opsmind.models import Chunk
+
 SPLITS = ("development", "held_out")
 
 
@@ -35,6 +37,19 @@ class EvalQuestion:
     forbidden: tuple[Fact, ...]
     split: str
     kind: str = ""
+    # Where the answer is. With several documents, section names repeat ("1. Scope"), so a
+    # retrieved section only counts when it also comes from this document (and version, if
+    # given). Leave both empty for questions whose answer spans several documents.
+    document_id: str | None = None
+    document_version: str | None = None
+
+    def is_expected(self, chunk: Chunk) -> bool:
+        """True when ``chunk`` is one of the passages that hold the answer."""
+        return (
+            chunk.section in self.expected_sections
+            and self.document_id in (None, chunk.document_id)
+            and self.document_version in (None, chunk.version)
+        )
 
 
 def load_questions(path: Path, *, split: str | None = None) -> list[EvalQuestion]:
@@ -78,6 +93,12 @@ def _parse(record: object, where: str) -> EvalQuestion:
     sections = record.get("expected_sections", [])
     if not isinstance(sections, list) or not all(isinstance(s, str) for s in sections):
         raise ValueError(f"{where}: 'expected_sections' must be a list of section names.")
+    for name in ("document_id", "document_version", "kind"):
+        value = record.get(name)
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError(f"{where}: {name!r} must be a non-empty string when given.")
+    if record.get("document_version") and not record.get("document_id"):
+        raise ValueError(f"{where}: 'document_version' needs a 'document_id'.")
     return EvalQuestion(
         id=record["id"],
         question=record["question"],
@@ -86,7 +107,9 @@ def _parse(record: object, where: str) -> EvalQuestion:
         required_facts=facts,
         forbidden=_parse_facts(record.get("forbidden", []), f"{where} forbidden"),
         split=record["split"],
-        kind=str(record.get("kind", "")),
+        kind=record.get("kind", ""),
+        document_id=record.get("document_id"),
+        document_version=record.get("document_version"),
     )
 
 

@@ -1,0 +1,29 @@
+SYNTHETIC TRAINING DOCUMENT — NOT A REAL COMPANY POLICY
+
+Company: Nexora Technologies (fictional)
+Document ID: NEX-FIN-EXP-001
+Title: Expense Reimbursement Policy
+Version: 1.0
+Effective date: 2026-01-01
+Owner: Finance
+
+1. Scope
+This policy applies to employees who pay business expenses on behalf of fictional Nexora Technologies. Rules for booking flights, hotels and ground transport are in the Business Travel Policy (NEX-FIN-TRAVEL-001).
+
+2. Submission deadline
+Expense claims must be submitted in the expense system within 30 calendar days of the expense date. Claims submitted later are rejected unless the Finance Director approves the late claim in writing.
+
+3. Receipts
+An itemised receipt is required for every expense of EUR 25 or more. For expenses below EUR 25, a short written description of the expense is enough. Card payment slips that do not list the items bought are not accepted as receipts.
+
+4. Meal limits
+Meals while travelling on business are reimbursed up to EUR 40 per person per day. Client entertainment is reimbursed up to EUR 80 per person and needs the names of all attendees and the business purpose. Alcohol is not reimbursable, except during client entertainment, where it counts toward the EUR 80 limit.
+
+5. Approval
+The employee's line manager approves claims up to EUR 1,000. Claims above EUR 1,000 also need approval from the Finance department. Employees may not approve their own expense claims, whatever their role.
+
+6. Expenses that are not reimbursed
+Parking and traffic fines, personal grooming, in-flight entertainment, seat or class upgrades the employee chose to pay for, and annual membership fees are not reimbursed.
+
+7. Payment
+Approved claims are paid with the next monthly payroll. Claims approved after the 20th day of a month are paid with the payroll of the following month.

@@ -1,6 +1,7 @@
 import json
 import re
 
+from opsmind.cli import format_summary
 from opsmind.evaluation.dataset import EvalQuestion, Fact
 from opsmind.evaluation.runner import run_evaluation, summarize, write_report
 from opsmind.generation.answer import NOT_COVERED, Answer, AnswerStatus, LabelledSource
@@ -22,7 +23,7 @@ DAYS = EvalQuestion(
     forbidden=(),
     split="development",
 )
-SICK = EvalQuestion("sick", "Sick leave?", False, (), (), (), "development")
+SICK = EvalQuestion("sick", "Sick leave?", False, (), (), (), "held_out", kind="missing")
 BROKEN = EvalQuestion("broken", "Crash?", False, (), (), (), "development")
 
 
@@ -81,3 +82,16 @@ def test_report_is_written_to_a_new_folder(tmp_path):
     report = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     assert report["run"] == {"model": "fake"}
     assert report["summary"]["questions"] == 2
+
+
+def test_passes_are_grouped_by_split_and_kind_weakest_first():
+    questions = [DAYS, BROKEN, SICK]
+    summary = summarize(questions, run_evaluation(questions, fake_answer))
+    assert summary["passed_by_split"] == {
+        "development": {"found": 1, "total": 2, "rate": 0.5},
+        "held_out": {"found": 1, "total": 1, "rate": 1.0},
+    }
+    assert list(summary["passed_by_kind"]) == ["(no kind)", "missing"]
+    printed = format_summary(summary)
+    assert "Passed by split       development 1/2, held_out 1/1" in printed
+    assert "missing" in printed

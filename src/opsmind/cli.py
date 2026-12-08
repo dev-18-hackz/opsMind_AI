@@ -276,8 +276,18 @@ def format_summary(summary: dict) -> str:
             f"  Time per question     median {summary['seconds_median']} s, "
             f"max {summary['seconds_max']} s "
             f"(passages shown after median {summary['search_seconds_median']} s)",
+            f"  Passed by split       {_groups(summary['passed_by_split'])}",
+            "  Passed by kind        (weakest first)",
+            *(
+                f"    {name:<26}{value['found']}/{value['total']}"
+                for name, value in summary["passed_by_kind"].items()
+            ),
         ]
     )
+
+
+def _groups(fractions: dict) -> str:
+    return ", ".join(f"{name} {v['found']}/{v['total']}" for name, v in fractions.items())
 
 
 def _git_commit() -> str | None:

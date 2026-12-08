@@ -5,13 +5,15 @@ import numpy as np
 import pytest
 
 from opsmind.ingestion.chunking import chunk_by_section
-from opsmind.ingestion.loader import load_directory
+from opsmind.ingestion.loader import load_document
 from opsmind.models import Chunk
 from opsmind.retrieval.embeddings import Embedder
 from opsmind.retrieval.vector_store import InMemoryVectorStore
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_DIR = PROJECT_ROOT / "data" / "sample"
+# The retrieval baselines were measured on this one document.
+LEAVE_POLICY = SAMPLE_DIR / "nexora_leave_policy_v1.txt"
 LEGACY_BASELINE = PROJECT_ROOT / "evals" / "baseline_minilm_development.json"
 
 
@@ -121,7 +123,7 @@ def test_duplicate_ids_within_one_batch_are_rejected():
 def test_matches_the_legacy_retrieval_baseline():
     baseline = json.loads(LEGACY_BASELINE.read_text(encoding="utf-8"))
     embedder = Embedder.load()
-    chunks = chunk_by_section(load_directory(SAMPLE_DIR)[0])
+    chunks = chunk_by_section(load_document(LEAVE_POLICY))
     store = InMemoryVectorStore()
     store.add(chunks, embedder.encode([chunk.text for chunk in chunks]))
 

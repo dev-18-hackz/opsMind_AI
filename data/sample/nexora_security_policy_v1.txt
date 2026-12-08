@@ -1,0 +1,26 @@
+SYNTHETIC TRAINING DOCUMENT — NOT A REAL COMPANY POLICY
+
+Company: Nexora Technologies (fictional)
+Document ID: NEX-IT-SEC-001
+Title: Information Security Policy
+Version: 1.0
+Effective date: 2026-03-01
+Owner: IT Security
+
+1. Scope
+This policy applies to all employees, contractors and temporary staff who use systems or data of fictional Nexora Technologies.
+
+2. Passwords
+Passwords must be at least 14 characters long and must not repeat any of your last 10 passwords. Passwords do not expire on a fixed schedule, but must be changed immediately if they may have been exposed. Never share a password with anyone, including IT staff.
+
+3. Multi-factor authentication
+Multi-factor authentication is required for email, the VPN and all cloud applications. A lost or replaced authentication device must be reported to the IT Service Desk within 24 hours.
+
+4. Reporting security incidents
+Suspected security incidents, such as clicking a link in a phishing email or losing a company laptop, must be reported to the IT Security team at security@nexora.example within 1 hour of discovery. Do not investigate the incident yourself.
+
+5. Devices and storage
+Company data may be stored only on company-managed devices. USB storage devices are blocked; an exception requires approval from IT Security. Screens lock automatically after 5 minutes without activity.
+
+6. Data classification
+Data is classified as Public, Internal, Confidential or Restricted. Restricted data, such as customer personal data and salary data, must not be sent by email outside Nexora, even if encrypted; use the secure file share instead.

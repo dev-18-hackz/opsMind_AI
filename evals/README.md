@@ -8,11 +8,26 @@
 | `question` | Asked exactly as written. |
 | `answerable` | `true` if the documents answer it; `false` if the right reply is the "not covered" sentence. |
 | `expected_sections` | Sections that hold the answer; used to check retrieval. May be empty. |
+| `document_id`, `document_version` | The document (and version) those sections must come from. Section names repeat across documents ("1. Scope"), so a section from another document does not count. Leave both out when the answer spans several documents. |
 | `required_facts` | Facts the answer must state. Each has a `name` and `all_of`: regular expressions that must **all** match (case-insensitive). |
 | `forbidden` | Claims the answer must not make, written the same way. |
 | `reference_answer` | A correct answer, for people. A test checks that it passes its own patterns. |
 | `split` | `development` (used while building) or `held_out` (kept aside for a final, fair check). |
-| `kind` | Free label, e.g. `factual`, `reasoning`, `explicit_missing_information`. |
+| `kind` | Label used to group results, e.g. `factual`, `trick`, `version`, `off_topic_lure`. |
+
+## Documents
+
+Six synthetic Nexora documents in `data/sample/`: annual leave, expense reimbursement,
+business travel (version 1.0, superseded, and version 2.0, current), information security, and
+gifts and hospitality. Questions about travel expect the version 2.0 values; version 1.0 is in
+the index on purpose, to test that old rules are not given as current ones.
+
+## Development and held-out questions
+
+Use `development` questions while changing OpsMind. Keep `held_out` questions for a final check
+of a finished change (`opsmind eval --split held_out`), and do not change prompts or settings to
+fix a held-out failure: then it is no longer a fair test. Record every held-out run in
+`PROGRESS.md`. Both splits contain every document and some questions that must be refused.
 
 What `opsmind eval` reports:
 
@@ -32,7 +47,8 @@ What `opsmind eval` reports:
 
 The checks are simple word patterns. They can miss a correct answer worded differently, so read
 the failures in `artifacts/evals/<time>/results.jsonl` before drawing conclusions. All questions
-so far come from one synthetic document; results on them are not evidence of general quality.
+come from six short synthetic documents written for this project; good results on them are
+necessary, not sufficient, for real documents.
 
 ## Changes to the questions
 
@@ -44,3 +60,9 @@ so far come from one synthetic document; results on them are not evidence of gen
   would not get the full 20 days" is the correct answer, and qwen2.5:3b was marked as making the
   forbidden claim). The pattern now skips "get / receive ... the full" after "not", "n't" or
   "never".
+- 2026-12-08: 48 questions added (61 in total; 37 development, 24 held out) on four new
+  documents, including off-topic questions that look like policy questions (salary hike, notice
+  period), superseded-version traps, exceptions, false premises and two questions that need two
+  documents. leave-001 also forbids making ordinary carry-forward conditional on HR approval
+  ("provided it is written approval from Human Resources", qwen2.5:1.5b on 2026-12-07);
+  leave-015 asks about this directly. Retrieval is now checked per document and version.

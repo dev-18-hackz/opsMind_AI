@@ -28,6 +28,8 @@ class QuestionResult:
     output_tokens: int
     error: str | None = None
     search_seconds: float = 0.0  # until the passages could be shown
+    kind: str = ""
+    split: str = ""
 
 
 def run_evaluation(
@@ -58,6 +60,8 @@ def run_evaluation(
                 prompt_tokens=g.prompt_tokens if g else 0,
                 output_tokens=g.output_tokens if g else 0,
                 search_seconds=reply.search_seconds,
+                kind=question.kind,
+                split=question.split,
             )
         results.append(result)
         if progress:
@@ -79,6 +83,8 @@ def _failed(question: EvalQuestion, error: Exception, seconds: float) -> Questio
         0,
         0,
         error=f"{type(error).__name__}: {error}",
+        kind=question.kind,
+        split=question.split,
     )
 
 
@@ -128,7 +134,21 @@ def summarize(questions: Sequence[EvalQuestion], results: Sequence[QuestionResul
         "search_seconds_median": (
             round(statistics.median(searched), 3) if (searched := _searched(results)) else None
         ),
+        "passed_by_split": _passed_by(results, lambda r: r.split),
+        "passed_by_kind": _passed_by(results, lambda r: r.kind or "(no kind)"),
     }
+
+
+def _passed_by(results: Sequence[QuestionResult], group: Callable[[QuestionResult], str]) -> dict:
+    """Passed questions per group, weakest group first, so problem areas stand out."""
+    groups: dict[str, list[QuestionResult]] = {}
+    for result in results:
+        groups.setdefault(group(result), []).append(result)
+    fractions = {
+        name: _fraction(sum(r.score.passed for r in members), len(members))
+        for name, members in groups.items()
+    }
+    return dict(sorted(fractions.items(), key=lambda item: (item[1]["rate"], item[0])))
 
 
 def _searched(results: Sequence[QuestionResult]) -> list[float]:

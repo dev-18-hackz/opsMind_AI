@@ -74,7 +74,7 @@ def score_answer(question: EvalQuestion, answer: Answer) -> Score:
         (
             n
             for n, source in enumerate(answer.sources, start=1)
-            if source.hit.chunk.section in question.expected_sections
+            if question.is_expected(source.hit.chunk)
         ),
         None,
     )

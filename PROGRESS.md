@@ -3,6 +3,101 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-08 — Step 28: a real test set (6 documents, 61 questions)
+
+Decision (2026-12-07 evening, Tushar): make OpsMind accurate and
+enterprise-level before building the API or deploying. Roadmap reordered
+(see CLAUDE.md): test set, retrieval, catching wrong answers, enterprise
+basics, then API, UI and deployment.
+
+Temporary PC today: 5.3 GB memory free (2.6 GB yesterday), so qwen2.5:3b
+fits comfortably; a 7B model (~4.7 GB) still does not.
+
+Done (written to the project; sandbox: `ruff` clean, 235 fast tests and
+8 integration tests pass):
+
+- Four new synthetic documents in `data/sample/`: Expense Reimbursement
+  (NEX-FIN-EXP-001), Business Travel v1.0 (superseded) and v2.0 (current,
+  NEX-FIN-TRAVEL-001), Information Security (NEX-IT-SEC-001), Gifts and
+  Hospitality (NEX-LEG-GIFT-001). Metadata now has `status` (`current` /
+  `superseded`); the leave policy got `"status": "current"`. 41 sections
+  in total, longest 75 tokens.
+- `evals/questions.jsonl`: 61 questions (37 development, 24 held out; 10
+  must be refused). New kinds: version traps, version change, exceptions,
+  tricks and false premises, multi-section and cross-document answers,
+  off-topic questions that look like policy questions (salary hike, notice
+  period, work from home). leave-001 now also forbids "provided it is
+  written approval from HR" (yesterday's 1.5B answer); leave-015 asks this
+  directly.
+- Evaluation: `document_id` / `document_version` per question; a retrieved
+  section counts only from that document and version (section names such as
+  "1. Scope" repeat). Summary shows passed by split and by kind (weakest
+  first); `results.jsonl` records kind and split.
+- New tests: every expected section exists in the sample documents; both
+  splits cover every document and include refusals. Baseline tests (legacy
+  retrieval, CLI index) now name the leave policy file or the new counts.
+
+Retrieval baseline, measured in the sandbox with the real search model
+(top 3, no answer model):
+
+| Measure | Development | Held out |
+| --- | --- | --- |
+| Right section first | 30/33 | 14/21 |
+| Right section in top 3 | 33/33 | 20/21 |
+| Required facts in the top passage | 39/47 | 23/36 |
+| Required facts in the passages shown first | 47/47 | 31/36 |
+
+- The held-out numbers are clearly lower: the development questions were
+  written alongside the system and flatter it.
+- Superseded travel v1.0 ranks first for 4 of the 10 travel questions
+  (hotels, flights x2, mileage) and appears in the top 3 for all 9 that
+  are about the travel policy. The model is being handed old rules first.
+- Questions that must be refused get top scores of 0.31-0.62, the same
+  range as real answers: confirms a score threshold cannot reject
+  off-topic questions.
+- Two held-out gifts questions (gift-002, gift-006) rank the expenses
+  "3. Receipts" section first; gift-006 does not find its section at all.
+
+Next: Tushar runs the checks and two `opsmind eval` runs with qwen2.5:3b
+(after `opsmind index`, since the documents changed); then Stage 2
+(retrieval: current versions only, section titles, hybrid search,
+re-ranking), measured on development questions only.
+
+## 2026-12-07 — Step 27 verified on the temporary PC (qwen2.5:1.5b)
+
+Checks: `ruff check .` clean, `ruff format --check .` 42 files, `pytest` 225
+passed, 10 deselected. Commit `24eefa7`, pushed.
+
+`opsmind chat` (1.5B, model stopped first):
+
+| Question | Passages shown after | Total | Notes |
+| --- | --- | --- | --- |
+| Keep unused holiday days | 0.03 s | 11.4 s (first words 7.8 s) | Answer misreads the policy, see below |
+| Same question again | 0.02 s | 0.03 s | Reused from the cache |
+| Carry-forward in two sentences | 0.02 s | 8.8 s | One sentence; omits HR exception |
+| Salary hike after one year | 0.02 s | 9.7 s | Off-topic; answered, should refuse |
+
+`opsmind cache info`: 3 saved answers (the repeat was not saved twice).
+
+`opsmind eval` (1.5B): passed 9/13 (same as Step 26b); behaviour 13/13;
+required facts 11/16 in answers, 13/16 in the top passage, 16/16 in the
+passages shown first; supported citations 11/11; forbidden claims 1
+(leave-009); median 4.22 s per question; passages shown after median
+0.036 s.
+
+Problems found by reading the chat output:
+
+- Wrong condition, marked supported: "carry forward ... up to 5 days ...,
+  provided it is written approval from Human Resources [S2]". The policy
+  needs HR approval only for exceptions. Word overlap cannot detect a
+  changed meaning.
+- Off-topic question answered: the salary question retrieved "Annual
+  entitlement" at 0.428, above `evidence_min_score` (0.3) and above the
+  real carry-forward hit (0.414), so a score threshold cannot separate it.
+  1.5B copied the passage; status `answered`.
+- Minor: the cache line says "it first took 9.3 s" while the first run
+  showed 11.4 s in total (the cache stores model time only).
+
 ## 2026-12-07 — Step 27: passages shown first, answer cache
 
 Step 26b checked and committed by Tushar.

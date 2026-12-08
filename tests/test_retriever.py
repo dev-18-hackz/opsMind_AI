@@ -35,7 +35,7 @@ def indexed():
 
 def test_build_index_reports_documents_and_sections(indexed):
     report, _ = indexed
-    assert report == IndexReport(documents=1, chunks=6)
+    assert report == IndexReport(documents=6, chunks=41)
 
 
 def test_search_returns_the_section_sharing_the_most_words(indexed):

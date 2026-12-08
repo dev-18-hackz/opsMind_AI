@@ -5,13 +5,15 @@ import pytest
 from chromadb.errors import InvalidArgumentError
 
 from opsmind.ingestion.chunking import chunk_by_section
-from opsmind.ingestion.loader import load_directory
+from opsmind.ingestion.loader import load_document
 from opsmind.models import Chunk
 from opsmind.retrieval.chroma_store import ChromaVectorStore
 from opsmind.retrieval.embeddings import MODEL_NAME, MODEL_REVISION, Embedder
 from opsmind.retrieval.vector_store import InMemoryVectorStore
 
 SAMPLE_DIR = Path(__file__).resolve().parents[1] / "data" / "sample"
+# The retrieval baselines were measured on this one document.
+LEAVE_POLICY = SAMPLE_DIR / "nexora_leave_policy_v1.txt"
 
 
 def make_chunk(chunk_id: str, index: int = 0) -> Chunk:
@@ -125,7 +127,7 @@ def test_gives_the_same_results_as_the_in_memory_reference(tmp_path):
 @pytest.mark.integration
 def test_real_policy_search_matches_the_in_memory_reference(tmp_path):
     embedder = Embedder.load()
-    chunks = chunk_by_section(load_directory(SAMPLE_DIR)[0])
+    chunks = chunk_by_section(load_document(LEAVE_POLICY))
     vectors = embedder.encode([chunk.text for chunk in chunks])
 
     chroma = ChromaVectorStore(

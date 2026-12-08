@@ -4,10 +4,12 @@ import numpy as np
 import pytest
 
 from opsmind.ingestion.chunking import chunk_by_section
-from opsmind.ingestion.loader import load_directory
+from opsmind.ingestion.loader import load_document
 from opsmind.retrieval.embeddings import Embedder
 
 SAMPLE_DIR = Path(__file__).resolve().parents[1] / "data" / "sample"
+# The retrieval baselines were measured on this one document.
+LEAVE_POLICY = SAMPLE_DIR / "nexora_leave_policy_v1.txt"
 
 
 class FakeTokenizer:
@@ -77,7 +79,7 @@ def real_embedder():
 
 @pytest.fixture(scope="module")
 def nexora_chunks():
-    return chunk_by_section(load_directory(SAMPLE_DIR)[0])
+    return chunk_by_section(load_document(LEAVE_POLICY))
 
 
 @pytest.mark.integration

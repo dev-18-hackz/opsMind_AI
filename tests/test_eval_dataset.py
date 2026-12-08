@@ -1,12 +1,18 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from opsmind.evaluation.dataset import load_questions
 from opsmind.evaluation.scoring import facts_present
+from opsmind.ingestion.chunking import chunk_by_section
+from opsmind.ingestion.loader import load_directory
+from opsmind.models import Chunk
 
-QUESTIONS_FILE = Path(__file__).resolve().parents[1] / "evals" / "questions.jsonl"
+PROJECT = Path(__file__).resolve().parents[1]
+QUESTIONS_FILE = PROJECT / "evals" / "questions.jsonl"
+SAMPLE_DIR = PROJECT / "data" / "sample"
 
 VALID = {
     "id": "q-1",
@@ -30,7 +36,7 @@ def write_questions(folder: Path, *records) -> Path:
 
 def test_the_project_question_file_loads():
     questions = load_questions(QUESTIONS_FILE)
-    assert len(questions) >= 13
+    assert len(questions) >= 60
     assert any(not q.answerable for q in questions)
 
 
@@ -112,3 +118,65 @@ def test_broken_json_names_the_line(tmp_path):
 def test_leave_009_forbidden_claim_respects_negation(answer, forbidden):
     (question,) = [q for q in load_questions(QUESTIONS_FILE) if q.id == "leave-009"]
     assert bool(facts_present(question.forbidden, answer)) is forbidden
+
+
+# ---- Which document holds the answer. ----
+
+
+def test_document_fields_are_read_and_checked(tmp_path):
+    record = {**VALID, "document_id": "DOC-1", "document_version": "2.0"}
+    question = load_questions(write_questions(tmp_path, record))[0]
+    assert (question.document_id, question.document_version) == ("DOC-1", "2.0")
+    assert load_questions(write_questions(tmp_path, VALID))[0].document_id is None
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"document_id": ""}, "document_id"),
+        ({"document_id": 7}, "document_id"),
+        ({"document_version": "2.0"}, "needs a 'document_id'"),
+    ],
+)
+def test_bad_document_fields_are_rejected(tmp_path, change, message):
+    with pytest.raises(ValueError, match=message):
+        load_questions(write_questions(tmp_path, {**VALID, **change}))
+
+
+def chunk(document_id: str, version: str, section: str) -> Chunk:
+    return Chunk(f"{document_id}:{version}:0", document_id, version, section, 0, 0, 1, "x")
+
+
+def test_a_section_only_counts_in_the_named_document_and_version(tmp_path):
+    record = {**VALID, "document_id": "DOC-1", "document_version": "2.0"}
+    question = load_questions(write_questions(tmp_path, record))[0]
+    assert question.is_expected(chunk("DOC-1", "2.0", "2. Annual entitlement"))
+    assert not question.is_expected(chunk("DOC-1", "1.0", "2. Annual entitlement"))
+    assert not question.is_expected(chunk("DOC-2", "2.0", "2. Annual entitlement"))
+    assert not question.is_expected(chunk("DOC-1", "2.0", "3. Other"))
+
+
+def test_without_a_document_any_document_with_that_section_counts(tmp_path):
+    question = load_questions(write_questions(tmp_path, VALID))[0]
+    assert question.is_expected(chunk("DOC-2", "9", "2. Annual entitlement"))
+
+
+# ---- The question file matches the sample documents. ----
+
+
+def test_every_expected_section_exists_in_the_sample_documents():
+    """A typo in a section or document name would make retrieval look worse than it is."""
+    chunks = [c for d in load_directory(SAMPLE_DIR) for c in chunk_by_section(d)]
+    for question in load_questions(QUESTIONS_FILE):
+        for section in question.expected_sections:
+            single = replace(question, expected_sections=(section,))
+            assert any(single.is_expected(c) for c in chunks), (question.id, section)
+
+
+def test_both_splits_cover_every_document_and_include_refusals():
+    questions = load_questions(QUESTIONS_FILE)
+    documents = {d.document_id for d in load_directory(SAMPLE_DIR)}
+    for split in ("development", "held_out"):
+        chosen = [q for q in questions if q.split == split]
+        assert {q.document_id for q in chosen if q.document_id} == documents, split
+        assert any(not q.answerable for q in chosen), split

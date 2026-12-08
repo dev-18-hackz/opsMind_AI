@@ -1,0 +1,27 @@
+SYNTHETIC TRAINING DOCUMENT — NOT A REAL COMPANY POLICY
+
+Company: Nexora Technologies (fictional)
+Document ID: NEX-FIN-TRAVEL-001
+Title: Business Travel Policy
+Version: 1.0
+Effective date: 2025-01-01
+Status: Superseded by version 2.0 on 2026-07-01
+Owner: Finance
+
+1. Scope
+This policy applies to business travel by employees of fictional Nexora Technologies. Daily meal limits while travelling are set in the Expense Reimbursement Policy (NEX-FIN-EXP-001).
+
+2. Travel approval
+Every business trip needs pre-approval from the line manager in the travel portal at least 10 calendar days before departure. Trips booked without pre-approval are not reimbursed.
+
+3. Flights
+Flights are booked in economy class through the Nexora travel agency. Business class is allowed for flights with a scheduled duration of more than 8 hours.
+
+4. Hotels
+Hotel costs are reimbursed up to EUR 150 per night. In London, New York and Tokyo the limit is EUR 220 per night.
+
+5. Ground transport
+Employees should use public transport or taxis. Rental cars are allowed only when they are cheaper than the alternatives or when no public transport is available, and must be compact class. Use of a private car is reimbursed at EUR 0.25 per kilometre.
+
+6. Travel insurance
+Employees are covered by the company travel insurance during business trips registered in the travel portal. Private days added to a business trip are not covered.

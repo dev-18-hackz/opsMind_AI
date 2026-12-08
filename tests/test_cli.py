@@ -41,7 +41,7 @@ def test_search_before_indexing_explains_what_to_do(isolated_settings, capsys):
 @pytest.mark.integration
 def test_index_then_search(isolated_settings, capsys):
     assert cli.main(["index"]) == 0
-    assert "Indexed 6 sections from 1 document(s)" in capsys.readouterr().out
+    assert "Indexed 41 sections from 6 document(s)" in capsys.readouterr().out
 
     assert cli.main(["search", "When do carried-forward days expire?", "--top-k", "2"]) == 0
     output = capsys.readouterr().out
@@ -55,7 +55,7 @@ def test_indexing_twice_rebuilds_instead_of_duplicating(isolated_settings, capsy
     assert cli.main(["index"]) == 0
     output = capsys.readouterr().out
     assert "Removed the previous index" in output
-    assert output.count("Indexed 6 sections") == 2
+    assert output.count("Indexed 41 sections") == 2
 
 
 def test_ask_needs_a_question(capsys):

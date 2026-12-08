@@ -153,3 +153,12 @@ def test_facts_in_the_passages_shown_first_are_counted():
         "expire on 31 March",
         "exceptions need approval",
     )
+
+
+def test_the_same_section_name_in_another_document_is_not_a_retrieval_hit():
+    from dataclasses import replace
+
+    question = replace(CARRY_QUESTION, document_id="OTHER-DOC")
+    assert score_answer(question, make_answer("Up to 5 days [S2].")).expected_section_rank is None
+    question = replace(CARRY_QUESTION, document_id="D", document_version="1")
+    assert score_answer(question, make_answer("Up to 5 days [S2].")).expected_section_rank == 2

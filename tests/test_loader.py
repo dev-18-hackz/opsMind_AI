@@ -81,7 +81,18 @@ def test_missing_directory_is_rejected(tmp_path):
         load_directory(tmp_path / "does-not-exist")
 
 
-def test_sample_folder_loads_the_nexora_policy():
+def test_sample_folder_loads_the_nexora_policies():
     documents = load_directory(SAMPLE_DIR)
-    assert [(d.document_id, d.version) for d in documents] == [("NEX-HR-LEAVE-001", "1.0")]
-    assert documents[0].metadata["effective_date"] == "2026-01-01"
+    assert sorted((d.document_id, d.version) for d in documents) == [
+        ("NEX-FIN-EXP-001", "1.0"),
+        ("NEX-FIN-TRAVEL-001", "1.0"),
+        ("NEX-FIN-TRAVEL-001", "2.0"),
+        ("NEX-HR-LEAVE-001", "1.0"),
+        ("NEX-IT-SEC-001", "1.0"),
+        ("NEX-LEG-GIFT-001", "1.0"),
+    ]
+    leave = next(d for d in documents if d.document_id == "NEX-HR-LEAVE-001")
+    assert leave.metadata["effective_date"] == "2026-01-01"
+    statuses = {(d.document_id, d.version): d.metadata["status"] for d in documents}
+    assert statuses[("NEX-FIN-TRAVEL-001", "1.0")] == "superseded"
+    assert statuses[("NEX-FIN-TRAVEL-001", "2.0")] == "current"
