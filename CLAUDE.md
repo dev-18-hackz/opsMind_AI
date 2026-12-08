@@ -124,10 +124,12 @@ or deployment. Every stage ends with a measured check.
    about 1 in 5 correct ones; on the PC every wrong 3B answer was flagged at
    the false sentence. 3B: 52-53/61 (held out 16-17/24). Step 31
    experiments (title in the index, answer-first prompt, self-correction,
-   quoting conditions) gave nothing worth keeping with 3B. **Step 32
-   written**: hosted answer model via an OpenAI-compatible API (Groq,
-   qwen/qwen3.8-27b). Next: measure it (2-3 runs); later the laptop GPU;
-   then fewer false flags, relevance and yes/no checks.
+   quoting conditions) gave nothing worth keeping with 3B. **Step 32 done**
+   (commit `4de0817`): hosted answer model via an OpenAI-compatible API
+   (Groq, qwen/qwen3.8-27b): 58/61 twice (held out 21/24, no forbidden
+   claim, ~2-3 s). Next: recalibrate the meaning check for this model (it
+   calls 6 correct answers "contradicted"); then cross-001 and gift-006;
+   later the laptop GPU.
 5. Stage 4, enterprise basics: PDF and Word ingestion with page numbers,
    versions and effective dates, per-document access control, audit log,
    structured logging, locked dependencies, type checking, security
@@ -164,7 +166,7 @@ or deployment. Every stage ends with a measured check.
 
 ## Current state
 
-Last updated: 2026-12-08 (Step 30).
+Last updated: 2026-12-08 (Step 32).
 
 - Modules: `models.py`, `config.py`, `ingestion/` (chunking, loader),
   `retrieval/` (embeddings, vector_store, chroma_store, retriever),
@@ -172,9 +174,8 @@ Last updated: 2026-12-08 (Step 30).
   verification, cache),
   `evaluation/` (dataset, scoring, runner), `cli.py` (`index`, `search`,
   `ask`, `chat`, `eval`, `cache info|clear`).
-- Last commit `c5b6fca` (Step 30) or later; trv-003 grading fix and Step 32
-  written to the PC. 267 fast and 9 integration tests; `pytest -m hosted`
-  needs the Groq key in `.env`. Index
+- Last commit `4de0817` (Step 32). 267 fast and 9 integration tests;
+  `pytest -m hosted` (needs the Groq key in `.env`) passes. Index
   format 2. The meaning-check model (~370 MB) is downloaded on the PC.
   Pytest markers `integration` (real embedding model) and `ollama` (needs
   Ollama running) are skipped by default.
@@ -195,8 +196,9 @@ Last updated: 2026-12-08 (Step 30).
   refusals recognised by meaning. Recommended model qwen2.5:3b;
   `.env` on the temporary PC may still say 1.5B.
 - Results on 61 questions: 1.5B on Step 28 34-36; 3B on Step 29 48-49;
-  3B on Step 30 52-53 (the gain is scoring, not better answers). 3B takes
-  12-14 s per answer on this PC, including ~1-2 s for the meaning check.
+  3B on Step 30 52-53 (the gain is scoring, not better answers), 12-14 s;
+  Groq qwen/qwen3.8-27b on Step 32 58/61 twice, 2-3 s (meaning check
+  included).
 - Priority (Tushar, 2026-12-08): accuracy first, speed later. Answer model
   choice: `OPSMIND_ANSWER_BACKEND=ollama` (local) or `openai_compatible`
   (Groq, key `OPSMIND_LLM_API_KEY` in `.env` only). Never send real
@@ -205,6 +207,9 @@ Last updated: 2026-12-08 (Step 30).
   `.env`; the eval's first line shows which model ran. Do not enable VS
   Code's `python.terminal.useEnvFile` (stale copies of `.env` override it).
 - Known problems, all seen in real runs or measurements:
+  - With the 27B model the meaning check gives more false alarms than
+    catches: 6 correct answers "contradicted", 5 more flagged; no wrong
+    answer seen.
   - The meaning check flags about 1 in 5 correct answers (sentences that
     apply a rule to the asker, or combine two documents) and misses
     "Yes, ..." answers whose rest is true and off-topic answers copied from

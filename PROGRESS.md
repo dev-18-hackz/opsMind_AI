@@ -3,6 +3,35 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-08 — Step 32 measured: qwen/qwen3.8-27b on Groq, two runs
+
+Checks on the temporary PC: `pytest` 267 passed, `pytest -m hosted` 1
+passed. Commit `4de0817` (includes the trv-003 grading fix), pushed.
+
+| Run | Passed | Development | Held out | Behaviour | Facts | Forbidden | Flagged correct | Median time |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `20261208T221933Z` | 58/61 | 37/37 | 21/24 | 58/61 (refused 10/10) | 78/83 | 0 | 11/48 | 1.96 s |
+| `20261208T222240Z` | 58/61 | 37/37 | 21/24 | 58/61 (refused 10/10) | 78/83 | 0 | 11/48 | 2.77 s |
+
+Compared with qwen2.5:3b on the same code (52-53/61, held out 16-17/24,
+12-14 s): +5-6 questions, held out +4-5, no forbidden claim, about 5 times
+faster (most remaining time is the meaning check on the PC). Answers were
+the same in both runs. Same retrieval (48/54 first).
+
+- Failures: trv-008 (by design, old version not searched); gift-006 (the
+  gifts section is not retrieved; the model now refuses instead of
+  inventing an answer from the meal limit); cross-001 (refuses a
+  two-policy question although both scope passages are retrieved).
+- New problem: the meaning check called 6 correct answers `contradicted`
+  (leave-004 "public holidays are not deducted", trv-003 "12-hour flight is
+  over the 10-hour rule", trv-009 "any rental car must be compact class"
+  c=0.89, gift-007, leave-015 "you do not need HR approval" c=1.00,
+  cross-002) and 5 more `partly_supported`/`unsupported`. The check was
+  calibrated on 1.5B/3B answers, where its contradictions were mostly real
+  (6 wrong, 2 correct); with this model wrong answers are rare, so its
+  false alarms now dominate and "do not rely on this answer" would be shown
+  on correct answers.
+
 ## 2026-12-08 — Step 32: hosted answer model through an OpenAI-compatible API (Groq)
 
 Decision (Tushar): try a bigger model on Groq's free tier now; the laptop
