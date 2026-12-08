@@ -70,3 +70,6 @@ necessary, not sufficient, for real documents.
   fact (qwen2.5:3b's correct answer was failed by the narrower pattern). Answers that the meaning
   check flags (`partly_supported`, `unsupported`, `contradicted`) count as answering; how often
   wrong and correct answers are flagged is reported separately.
+- 2026-12-08: trv-003 also forbids saying business class is not allowed ("No, you cannot fly
+  business class ... as it does not meet the requirement of more than 10 hours" passed before,
+  although 12 hours is more than 10).

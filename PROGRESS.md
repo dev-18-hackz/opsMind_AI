@@ -3,6 +3,68 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-08 — Step 31: what OpsMind can still get out of the 3B model (experiments)
+
+Tushar asked for better, to-the-point answers before trying a bigger model.
+New tool: a sandbox stand-in for `opsmind eval` running the same model file
+(Qwen's official qwen2.5-3b-instruct Q4_K_M GGUF, the quantisation behind
+Ollama's `qwen2.5:3b`) with llama.cpp, temperature 0, seed 0, 2 CPU cores
+(`/home/claude/lab/run.py`, not in the repo). Baseline with Step 30 code:
+49/61 (development 33/37, held out 16/24) versus 52-53 on the PC; mostly the
+same failures, so it is a fair place to compare ideas, but winners must be
+confirmed on the PC. Every idea was judged on development questions only.
+
+| Idea | Result | Kept? |
+| --- | --- | --- |
+| Index the policy title with each passage | right section first: development 32 -> 30/33, held out 16 -> 16/21 | No |
+| Prompt: direct answer first ("Yes"/"No"), then every condition in the passages' words | development 33 -> 29/37: the model wrote "No" followed by the refusal sentence (trv-005, sec-005, gift-007) and dropped more conditions | No |
+| Self-correction: when the meaning check flags a sentence, tell the model which and ask once for a rewrite; keep it only if better | development 33/37 unchanged: all 5 rewrites were the refusal sentence, so none was kept | No |
+| Quote the confirming passages' condition sentences the answer left out | all: required facts 69 -> 74/81, but 32 answers grew by ~29 words, often off the point; with a relevance cut-off (question-sentence similarity >= 0.3-0.6, at most 2): development 42 -> 43-44/47 | No (too little for the length) |
+
+Conclusion: the remaining failures are the 3B model's reasoning and
+omissions; OpsMind-side changes now give little or make it worse. The
+passages shown before each answer already hold 47/47 required facts on
+development questions (answers: 42). Next accuracy gain: a bigger answer
+model.
+
+Grading fix found while reading the answers: trv-003 "No, you cannot fly
+business class ... as it does not meet the requirement of more than 10
+hours" passed (12 is more than 10). trv-003 now also forbids saying business
+class is not allowed (`evals/README.md`). This can lower scores; it makes
+them honest. Written to the PC; 253 fast tests pass.
+
+## 2026-12-08 — Step 30 measured: qwen2.5:3b, two runs
+
+Checks on the temporary PC: `ruff` clean, `pytest` 253 passed,
+`pytest -m integration` 9 passed (the meaning-check model downloaded;
+Hugging Face's Windows symlink warning is harmless). Commit `c5b6fca`,
+pushed.
+
+| Run | Passed | Development | Held out | Behaviour | Flagged: wrong | Flagged: correct | Median time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `20261208T194127Z` | 53/61 | 36/37 | 17/24 | 59/61 | 1/1 | 9/43 | 14.3 s |
+| `20261208T195521Z` | 52/61 | 36/37 | 16/24 | 59/61 | 1/1 | 9/42 | 12.2 s |
+
+- Passed rose from 48-49 to 52-53 only through scoring: trv-005, sec-001
+  and sec-010 (correct answers that word overlap called unsupported) now
+  count, and exp-010's pattern was widened. The model's answers are the
+  same as with Step 29.
+- The real change is labelling. The four wrong 3B answers are now all
+  flagged, and in each the false sentence itself is the flagged one:
+  sec-004 `contradicted` (c=0.99), gift-002 "you cannot keep the EUR 30
+  wine" not confirmed (its true register sentence confirmed), leave-016 "by
+  Tuesday would meet the requirement" not confirmed, gift-006 (EUR 80 meal
+  limit for a watch) not confirmed. With Step 29, sec-004 and gift-006 were
+  shown as `answered`.
+- False flags (9 of ~42 passed answers, as measured offline): sentences
+  that apply a rule to the asker ("so you cannot use them in June", "you
+  would not get the full 20 days", "no, you cannot go to the dinner") and
+  sentences combining two documents (cross-002).
+- About 1-2 s more per question.
+- Remaining failures: leave-001 and trv-006 omit a condition; gift-002,
+  gift-006, leave-016, sec-004 reason wrongly (now flagged); cross-001
+  refuses; trv-008 by design; gift-004 varies.
+
 ## 2026-12-08 — Step 30: meaning check (NLI) on every answer sentence
 
 Measured first, in the sandbox, on 115 distinct saved answers from today's
