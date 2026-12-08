@@ -148,7 +148,9 @@ def run_chat(settings: Settings, top_k: int, read_line: Callable[[str], str] = i
     service, generator = loaded
     try:
         generator.preload()
-        print(f"Ready ({settings.ollama_model}). Type a question; an empty line ends the chat.")
+        print(
+            f"Ready ({answer_model_name(settings)}). Type a question; an empty line ends the chat."
+        )
         while True:
             try:
                 question = read_line("\nQuestion> ").strip()
@@ -207,9 +209,10 @@ def run_eval(
         "split": split,
         "limit": limit,
         "top_k": top_k,
-        "answer_model": settings.ollama_model,
+        "answer_backend": settings.answer_backend,
+        "answer_model": answer_model_name(settings),
         "decoding": generator.decoding_settings(settings.answer_max_tokens),
-        "keep_alive": settings.ollama_keep_alive,
+        "keep_alive": (settings.ollama_keep_alive if settings.answer_backend == "ollama" else None),
         "answer_style": settings.answer_style,
         "system_prompt_sha256": hashlib.sha256(
             system_prompt(settings.answer_style).encode()
@@ -226,7 +229,7 @@ def run_eval(
         "answer_cache": False,
     }
     print(
-        f"Evaluating {len(questions)} question(s) with {settings.ollama_model}, top {top_k}, "
+        f"Evaluating {len(questions)} question(s) with {answer_model_name(settings)}, top {top_k}, "
         f"citations by {'OpsMind' if settings.answer_style == 'opsmind_cites' else 'the model'} ..."
     )
 
@@ -319,13 +322,52 @@ def _git_commit() -> str | None:
     return result.stdout.strip() or None
 
 
+def answer_model_name(settings: Settings) -> str:
+    """The model that writes answers, with the host for hosted models."""
+    if settings.answer_backend == "ollama":
+        return settings.ollama_model
+    from urllib.parse import urlparse
+
+    return f"{settings.llm_model} @ {urlparse(settings.llm_base_url).hostname}"
+
+
+def make_generator(settings: Settings):
+    """The answer model chosen in the settings."""
+    if settings.answer_backend == "ollama":
+        from opsmind.generation.ollama import OllamaGenerator
+
+        return OllamaGenerator(
+            settings.ollama_model,
+            base_url=settings.ollama_url,
+            context_tokens=settings.ollama_context_tokens,
+            timeout_seconds=settings.ollama_timeout_seconds,
+            keep_alive=settings.ollama_keep_alive,
+        )
+    from opsmind.generation.base import GenerationError
+    from opsmind.generation.openai_compatible import OpenAICompatibleGenerator
+
+    # Passages are sent to the hosted service: never for documents kept private.
+    if "private" in {part.lower() for part in settings.documents_dir.parts}:
+        raise GenerationError(
+            f"Refusing to send passages from {settings.documents_dir} to a hosted model. "
+            "Use OPSMIND_ANSWER_BACKEND=ollama for private documents."
+        )
+    key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else ""
+    return OpenAICompatibleGenerator(
+        settings.llm_model,
+        base_url=settings.llm_base_url,
+        api_key=key,
+        timeout_seconds=settings.llm_timeout_seconds,
+        reasoning_effort=settings.llm_reasoning_effort or None,
+    )
+
+
 def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = True):
     """Open the index and load both models. Returns None if the index is empty."""
     import json
 
     from opsmind.generation.answer import AnswerService
     from opsmind.generation.cache import AnswerCache
-    from opsmind.generation.ollama import OllamaGenerator
     from opsmind.retrieval.embeddings import Embedder
     from opsmind.retrieval.retriever import Retriever
 
@@ -341,19 +383,13 @@ def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = Tru
 
         verifier = NliScorer.load(settings.model_cache_dir)
         verifier.score([("warm-up", "warm-up")])
-    generator = OllamaGenerator(
-        settings.ollama_model,
-        base_url=settings.ollama_url,
-        context_tokens=settings.ollama_context_tokens,
-        timeout_seconds=settings.ollama_timeout_seconds,
-        keep_alive=settings.ollama_keep_alive,
-    )
+    generator = make_generator(settings)
     cache = None
     if use_cache and settings.answer_cache:
         # Saved answers are reused only for this exact model and these settings.
         namespace = json.dumps(
             {
-                "model": settings.ollama_model,
+                "model": answer_model_name(settings),
                 **generator.decoding_settings(settings.answer_max_tokens),
             },
             sort_keys=True,

@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,6 +53,33 @@ class Settings(BaseSettings):
     )
     ollama_keep_alive: str = Field(
         default="30m", description="How long Ollama keeps the model loaded after a question."
+    )
+    answer_backend: Literal["ollama", "openai_compatible"] = Field(
+        default="ollama",
+        description="Who writes answers: a local Ollama model, or a hosted OpenAI-compatible API.",
+    )
+    llm_base_url: str = Field(
+        default="https://api.groq.com/openai/v1",
+        description="Address of the OpenAI-compatible API (Groq by default).",
+    )
+    llm_model: str = Field(
+        default="qwen/qwen3.8-27b", min_length=1, description="Hosted model that writes answers."
+    )
+    llm_api_key: SecretStr | None = Field(
+        default=None,
+        # OPSMIND_GROQ_API_KEY is accepted too, as first suggested in the docs.
+        validation_alias=AliasChoices("OPSMIND_LLM_API_KEY", "OPSMIND_GROQ_API_KEY"),
+        description="Key for the hosted API; put it in .env only (never commit it).",
+    )
+    llm_reasoning_effort: str | None = Field(
+        default="none",
+        description=(
+            "Sent as reasoning_effort when set. 'none' turns thinking off for Qwen 3 on Groq; "
+            "gpt-oss models need 'low', 'medium' or 'high'. Empty sends nothing."
+        ),
+    )
+    llm_timeout_seconds: float = Field(
+        default=60.0, gt=0, description="How long to wait for the hosted API before giving up."
     )
     answer_style: Literal["opsmind_cites", "model_cites"] = Field(
         default="opsmind_cites",

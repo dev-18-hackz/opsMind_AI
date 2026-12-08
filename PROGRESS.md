@@ -3,6 +3,38 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-08 — Step 32: hosted answer model through an OpenAI-compatible API (Groq)
+
+Decision (Tushar): try a bigger model on Groq's free tier now; the laptop
+GPU later. Synthetic documents only.
+
+Done (written to the PC; sandbox: 267 fast tests pass; the real-service test
+needs the key, which stays on the PC):
+
+- `generation/openai_compatible.py`: `OpenAICompatibleGenerator` for any
+  `POST /chat/completions` service. Explicit settings (temperature 0, seed 0,
+  `max_completion_tokens`, optional `reasoning_effort`); retries HTTP 429
+  and 5xx after `retry-after` (else 2, 4, 8 s; at most 60 s, 4 retries);
+  clear errors for a missing or rejected key (401), unknown model (404),
+  network failure and malformed replies; `preload()` checks that the model
+  is listed at `GET /models`. The key is sent only as a header and never
+  recorded.
+- Settings: `answer_backend` (`ollama` default, or `openai_compatible`),
+  `llm_base_url` (Groq), `llm_model` (`qwen/qwen3.8-27b`), `llm_api_key`
+  (secret; `OPSMIND_LLM_API_KEY` or `OPSMIND_GROQ_API_KEY`, `.env` only),
+  `llm_reasoning_effort` (`none`: no thinking tokens for Qwen 3 on Groq;
+  gpt-oss needs low/medium/high), `llm_timeout_seconds`.
+- CLI: `make_generator` chooses the backend; it refuses a hosted model when
+  the documents folder is a `private` folder. Eval and chat show the model
+  as `qwen/qwen3.8-27b @ api.groq.com`; run info records the backend; the
+  answer cache key includes the host.
+- Pytest marker `hosted` (skipped by default): `pytest -m hosted` checks
+  the key and model with one tiny request.
+
+Groq free-tier limits seen on 2026-12-08 for qwen/qwen3.8-27b: 30 requests
+per minute, 1,000 per day, 8,000 tokens per minute, 200,000 per day; one
+eval run is roughly 35,000 tokens, so about 5 runs a day.
+
 ## 2026-12-08 — Step 31: what OpsMind can still get out of the 3B model (experiments)
 
 Tushar asked for better, to-the-point answers before trying a bigger model.

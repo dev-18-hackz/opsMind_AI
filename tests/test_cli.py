@@ -234,3 +234,25 @@ def test_eval_scores_questions_and_saves_a_report(fake_service, tmp_path, capsys
     assert generator.cache_calls == [False]  # the evaluation never reuses saved answers
     reports = list((tmp_path / "out").iterdir())
     assert len(reports) == 1 and (reports[0] / "summary.json").exists()
+
+
+def test_the_hosted_backend_is_chosen_from_settings_and_refuses_private_documents(tmp_path):
+    from opsmind.config import Settings
+    from opsmind.generation.base import GenerationError
+    from opsmind.generation.ollama import OllamaGenerator
+    from opsmind.generation.openai_compatible import OpenAICompatibleGenerator
+
+    assert isinstance(cli.make_generator(Settings(_env_file=None)), OllamaGenerator)
+    hosted = Settings(
+        _env_file=None,
+        answer_backend="openai_compatible",
+        OPSMIND_LLM_API_KEY="k",
+        documents_dir=tmp_path / "sample",
+    )
+    generator = cli.make_generator(hosted)
+    assert isinstance(generator, OpenAICompatibleGenerator)
+    assert generator.decoding_settings(100)["reasoning_effort"] == "none"
+    assert cli.answer_model_name(hosted) == "qwen/qwen3.8-27b @ api.groq.com"
+    private = hosted.model_copy(update={"documents_dir": tmp_path / "data" / "private"})
+    with pytest.raises(GenerationError, match="Refusing to send passages"):
+        cli.make_generator(private)

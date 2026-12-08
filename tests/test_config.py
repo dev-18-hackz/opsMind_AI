@@ -81,3 +81,14 @@ def test_answer_style_must_be_a_known_value(monkeypatch):
     monkeypatch.setenv("OPSMIND_ANSWER_STYLE", "both")
     with pytest.raises(ValidationError, match="answer_style"):
         Settings()
+
+
+def test_hosted_model_key_is_secret_and_accepts_both_names(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPSMIND_GROQ_API_KEY", "gsk-test")
+    settings = Settings()
+    assert settings.llm_api_key.get_secret_value() == "gsk-test"
+    assert "gsk-test" not in repr(settings)
+    monkeypatch.setenv("OPSMIND_LLM_API_KEY", "other")
+    assert Settings().llm_api_key.get_secret_value() == "other"
+    assert Settings().answer_backend == "ollama"

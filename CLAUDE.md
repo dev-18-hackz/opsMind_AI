@@ -124,9 +124,10 @@ or deployment. Every stage ends with a measured check.
    about 1 in 5 correct ones; on the PC every wrong 3B answer was flagged at
    the false sentence. 3B: 52-53/61 (held out 16-17/24). Step 31
    experiments (title in the index, answer-first prompt, self-correction,
-   quoting conditions) gave nothing worth keeping with 3B. Next: a bigger
-   answer model (Groq or laptop GPU); then fewer false flags, relevance and
-   yes/no checks.
+   quoting conditions) gave nothing worth keeping with 3B. **Step 32
+   written**: hosted answer model via an OpenAI-compatible API (Groq,
+   qwen/qwen3.8-27b). Next: measure it (2-3 runs); later the laptop GPU;
+   then fewer false flags, relevance and yes/no checks.
 5. Stage 4, enterprise basics: PDF and Word ingestion with page numbers,
    versions and effective dates, per-document access control, audit log,
    structured logging, locked dependencies, type checking, security
@@ -167,11 +168,13 @@ Last updated: 2026-12-08 (Step 30).
 
 - Modules: `models.py`, `config.py`, `ingestion/` (chunking, loader),
   `retrieval/` (embeddings, vector_store, chroma_store, retriever),
-  `generation/` (base, ollama, answer, attribution, verification, cache),
+  `generation/` (base, ollama, openai_compatible, answer, attribution,
+  verification, cache),
   `evaluation/` (dataset, scoring, runner), `cli.py` (`index`, `search`,
   `ask`, `chat`, `eval`, `cache info|clear`).
-- Last commit `c5b6fca` (Step 30); trv-003 grading fix written to the PC,
-  not yet committed. 253 fast and 9 integration tests. Index
+- Last commit `c5b6fca` (Step 30) or later; trv-003 grading fix and Step 32
+  written to the PC. 267 fast and 9 integration tests; `pytest -m hosted`
+  needs the Groq key in `.env`. Index
   format 2. The meaning-check model (~370 MB) is downloaded on the PC.
   Pytest markers `integration` (real embedding model) and `ollama` (needs
   Ollama running) are skipped by default.
@@ -194,9 +197,11 @@ Last updated: 2026-12-08 (Step 30).
 - Results on 61 questions: 1.5B on Step 28 34-36; 3B on Step 29 48-49;
   3B on Step 30 52-53 (the gain is scoring, not better answers). 3B takes
   12-14 s per answer on this PC, including ~1-2 s for the meaning check.
-- Priority (Tushar, 2026-12-08): accuracy first, speed later. Hosted fast
-  models (Groq free tier) postponed; never send real documents through a
-  free tier. Model choice is set with `$env:OPSMIND_OLLAMA_MODEL` or
+- Priority (Tushar, 2026-12-08): accuracy first, speed later. Answer model
+  choice: `OPSMIND_ANSWER_BACKEND=ollama` (local) or `openai_compatible`
+  (Groq, key `OPSMIND_LLM_API_KEY` in `.env` only). Never send real
+  documents through a free tier; OpsMind refuses hosted models for a
+  `private` documents folder. Model choice is set with `$env:OPSMIND_OLLAMA_MODEL` or
   `.env`; the eval's first line shows which model ran. Do not enable VS
   Code's `python.terminal.useEnvFile` (stale copies of `.env` override it).
 - Known problems, all seen in real runs or measurements:

@@ -41,8 +41,9 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra -m 'not integration and not ollama'"
+addopts = "-ra -m 'not integration and not ollama and not hosted'"
 markers = [
     "integration: needs a downloaded model or a running service; run with: pytest -m integration",
     "ollama: needs the Ollama app running with qwen2.5:3b; run with: pytest -m ollama",
+    "hosted: calls the hosted model API with the key in .env; run with: pytest -m hosted",
 ]
