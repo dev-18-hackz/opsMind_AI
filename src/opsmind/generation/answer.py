@@ -45,7 +45,7 @@ from opsmind.generation.verification import (
     check_sentences,
     needs_check,
 )
-from opsmind.models import SearchHit
+from opsmind.models import Chunk, SearchHit
 
 AnswerStyle = Literal["opsmind_cites", "model_cites"]
 
@@ -125,6 +125,8 @@ class Answer:
 
 
 EvidenceCallback = Callable[[tuple[LabelledSource, ...], float], None]
+# Raises if the passages may not be sent to the generator (opsmind.security.ProvenancePolicy).
+EgressCheck = Callable[[Sequence[Chunk]], None]
 
 
 class Searcher(Protocol):
@@ -311,7 +313,14 @@ class AnswerService:
         evidence_min_score: float = 0.3,
         cache: AnswerCache | None = None,
         verifier: PairScorer | None = None,
+        egress_check: EgressCheck | None = None,
     ) -> None:
+        if getattr(generator, "external", False) and egress_check is None:
+            raise ValueError(
+                "This model is outside this machine; an egress_check "
+                "(opsmind.security.ProvenancePolicy) is required."
+            )
+        self._egress_check = egress_check
         self._searcher = searcher
         self._generator = generator
         self._top_k = top_k
@@ -357,6 +366,9 @@ class AnswerService:
                 search_seconds=search_seconds,
             )
 
+        # Before the cache and the model: a refusal must not depend on what was saved earlier.
+        if self._egress_check is not None:
+            self._egress_check([source.hit.chunk for source in sources])
         messages = build_messages(question, sources, self.style)
         # The key uses the normalised question, so "How many days?" matches "how many days".
         key_messages = build_messages(normalise_question(question), sources, self.style)

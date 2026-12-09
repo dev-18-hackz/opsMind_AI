@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -78,6 +78,14 @@ class Settings(BaseSettings):
             "gpt-oss models need 'low', 'medium' or 'high'. Empty sends nothing."
         ),
     )
+    outside_allowed_classifications: list[str] = Field(
+        default=["public", "synthetic"],
+        description=(
+            "Document classifications whose passages may be sent to a model outside this "
+            "machine (hosted API or remote Ollama). Add internal or private only with approval; "
+            "unclassified documents are never sent."
+        ),
+    )
     llm_timeout_seconds: float = Field(
         default=60.0, gt=0, description="How long to wait for the hosted API before giving up."
     )
@@ -107,6 +115,13 @@ class Settings(BaseSettings):
     answer_cache_path: Path = Field(
         default=Path("data/cache/answers.sqlite3"), description="File holding saved answers."
     )
+
+    @field_validator("outside_allowed_classifications")
+    @classmethod
+    def _known_classifications(cls, value: list[str]) -> list[str]:
+        from opsmind.security import allowed_classifications
+
+        return sorted(allowed_classifications(value))
 
 
 @lru_cache

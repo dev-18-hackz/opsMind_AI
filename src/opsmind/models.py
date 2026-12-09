@@ -13,6 +13,7 @@ class Document:
     source: str
     text: str
     metadata: dict[str, str] = field(default_factory=dict)
+    source_path: str = ""  # absolute path of the text file, to re-check it later
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,11 @@ class Chunk:
     end_char: int
     text: str
     title: str = ""  # the document's title, shown to the model next to the passage
+    # Provenance, checked before a passage may leave this machine (opsmind.security).
+    # The default is the most restrictive: an unknown passage is never sent out.
+    classification: str = "unclassified"
+    source_path: str = ""  # the document's text file when the chunk was indexed
+    source_sha256: str = ""  # SHA-256 of the document's whole text when indexed
 
 
 @dataclass(frozen=True)

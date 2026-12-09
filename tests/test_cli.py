@@ -241,6 +241,7 @@ def test_the_hosted_backend_is_chosen_from_settings_and_refuses_private_document
     from opsmind.generation.base import GenerationError
     from opsmind.generation.ollama import OllamaGenerator
     from opsmind.generation.openai_compatible import OpenAICompatibleGenerator
+    from opsmind.security import PayloadGuard
 
     assert isinstance(cli.make_generator(Settings(_env_file=None)), OllamaGenerator)
     hosted = Settings(
@@ -249,10 +250,12 @@ def test_the_hosted_backend_is_chosen_from_settings_and_refuses_private_document
         OPSMIND_LLM_API_KEY="k",
         documents_dir=tmp_path / "sample",
     )
-    generator = cli.make_generator(hosted)
+    with pytest.raises(GenerationError, match="payload guard"):
+        cli.make_generator(hosted)  # never without the guard built from the index
+    generator = cli.make_generator(hosted, PayloadGuard.unchecked("constructor test"))
     assert isinstance(generator, OpenAICompatibleGenerator)
     assert generator.decoding_settings(100)["reasoning_effort"] == "none"
     assert cli.answer_model_name(hosted) == "qwen/qwen3.8-27b @ api.groq.com"
     private = hosted.model_copy(update={"documents_dir": tmp_path / "data" / "private"})
     with pytest.raises(GenerationError, match="Refusing to send passages"):
-        cli.make_generator(private)
+        cli.make_generator(private, PayloadGuard.unchecked("constructor test"))

@@ -323,16 +323,31 @@ def _git_commit() -> str | None:
 
 
 def answer_model_name(settings: Settings) -> str:
-    """The model that writes answers, with the host for hosted models."""
+    """The model that writes answers, with the host for hosted or remote models."""
     if settings.answer_backend == "ollama":
+        if sends_outside(settings):
+            from urllib.parse import urlparse
+
+            return f"{settings.ollama_model} @ {urlparse(settings.ollama_url).hostname}"
         return settings.ollama_model
     from urllib.parse import urlparse
 
     return f"{settings.llm_model} @ {urlparse(settings.llm_base_url).hostname}"
 
 
-def make_generator(settings: Settings):
-    """The answer model chosen in the settings."""
+def sends_outside(settings: Settings) -> bool:
+    """Will passages leave this machine? Hosted APIs always; Ollama unless it is local."""
+    from opsmind.security import is_local_url
+
+    return settings.answer_backend != "ollama" or not is_local_url(settings.ollama_url)
+
+
+def make_generator(settings: Settings, payload_guard=None):
+    """The answer model chosen in the settings.
+
+    A model outside this machine needs ``payload_guard`` (built from the index by
+    ``load_answer_service``); without one the generator refuses to be created.
+    """
     if settings.answer_backend == "ollama":
         from opsmind.generation.ollama import OllamaGenerator
 
@@ -342,15 +357,21 @@ def make_generator(settings: Settings):
             context_tokens=settings.ollama_context_tokens,
             timeout_seconds=settings.ollama_timeout_seconds,
             keep_alive=settings.ollama_keep_alive,
+            payload_guard=payload_guard,
         )
     from opsmind.generation.base import GenerationError
     from opsmind.generation.openai_compatible import OpenAICompatibleGenerator
 
-    # Passages are sent to the hosted service: never for documents kept private.
+    # A third, coarse line of defence; the real checks are in opsmind.security.
     if "private" in {part.lower() for part in settings.documents_dir.parts}:
         raise GenerationError(
             f"Refusing to send passages from {settings.documents_dir} to a hosted model. "
             "Use OPSMIND_ANSWER_BACKEND=ollama for private documents."
+        )
+    if payload_guard is None:
+        raise GenerationError(
+            "A hosted model needs a payload guard built from the index; "
+            "use load_answer_service (opsmind ask, chat or eval)."
         )
     key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else ""
     return OpenAICompatibleGenerator(
@@ -359,6 +380,7 @@ def make_generator(settings: Settings):
         api_key=key,
         timeout_seconds=settings.llm_timeout_seconds,
         reasoning_effort=settings.llm_reasoning_effort or None,
+        payload_guard=payload_guard,
     )
 
 
@@ -383,7 +405,19 @@ def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = Tru
 
         verifier = NliScorer.load(settings.model_cache_dir)
         verifier.score([("warm-up", "warm-up")])
-    generator = make_generator(settings)
+    guard = egress_check = None
+    if sends_outside(settings):
+        from opsmind.security import PayloadGuard, ProvenancePolicy
+
+        allowed = settings.outside_allowed_classifications
+        destination = answer_model_name(settings)
+        guard = PayloadGuard.from_store(store, allowed)
+        egress_check = ProvenancePolicy(allowed, destination=destination).check
+        print(
+            f"Passages go to {destination} only if classified {', '.join(allowed)} and "
+            f"unchanged since indexing; {guard.denied_count} indexed passage(s) are not cleared."
+        )
+    generator = make_generator(settings, guard)
     cache = None
     if use_cache and settings.answer_cache:
         # Saved answers are reused only for this exact model and these settings.
@@ -405,6 +439,7 @@ def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = Tru
         evidence_min_score=settings.evidence_min_score,
         cache=cache,
         verifier=verifier,
+        egress_check=egress_check,
     )
     return service, generator
 

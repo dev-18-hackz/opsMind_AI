@@ -7,6 +7,10 @@ import pytest
 
 from opsmind.generation.base import GenerationError, Message
 from opsmind.generation.openai_compatible import OpenAICompatibleGenerator
+from opsmind.security import PayloadGuard
+
+# These tests send only the fixed messages below, no document passages.
+NO_DOCUMENTS = PayloadGuard.unchecked("unit tests send no document text")
 
 MESSAGES = [Message("system", "Be brief."), Message("user", "How many days?")]
 
@@ -37,6 +41,7 @@ def make(handler, **kwargs):
         api_key="secret-key",
         transport=httpx.MockTransport(handler),
         sleep=waits.append,
+        payload_guard=NO_DOCUMENTS,
         **kwargs,
     )
     return generator, waits
@@ -128,7 +133,9 @@ def test_clear_errors_without_retrying(status, message):
 
 def test_a_missing_key_is_reported_before_any_request():
     with pytest.raises(GenerationError, match="OPSMIND_LLM_API_KEY"):
-        OpenAICompatibleGenerator("m", base_url="https://x.test", api_key="")
+        OpenAICompatibleGenerator(
+            "m", base_url="https://x.test", api_key="", payload_guard=NO_DOCUMENTS
+        )
 
 
 def test_unreachable_service():
@@ -161,7 +168,7 @@ def test_the_real_service_answers_with_the_configured_model():
     from opsmind.config import Settings
 
     settings = Settings(answer_backend="openai_compatible")
-    generator = make_generator(settings)
+    generator = make_generator(settings, NO_DOCUMENTS)  # one fixed sentence, no documents
     try:
         generator.preload()
         generation = generator.generate(

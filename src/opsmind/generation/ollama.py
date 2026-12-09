@@ -6,6 +6,7 @@ from collections.abc import Sequence
 import httpx
 
 from opsmind.generation.base import Generation, GenerationError, Message, TextCallback
+from opsmind.security import PayloadGuard, is_local_url
 
 NANOSECONDS = 1_000_000_000
 
@@ -32,9 +33,18 @@ class OllamaGenerator:
         timeout_seconds: float = 120.0,
         keep_alive: str = "30m",
         transport: httpx.BaseTransport | None = None,
+        payload_guard: PayloadGuard | None = None,
     ) -> None:
         self.model = model
         self.base_url = base_url.rstrip("/")
+        # An Ollama server on another host receives the passages just like a hosted API.
+        self.external = not is_local_url(self.base_url)
+        if self.external and not isinstance(payload_guard, PayloadGuard):
+            raise GenerationError(
+                f"{self.base_url} is not on this machine; passages sent there need a "
+                "PayloadGuard (opsmind.security)."
+            )
+        self.payload_guard = payload_guard
         self.context_tokens = context_tokens
         self.keep_alive = keep_alive
         self._client = httpx.Client(
@@ -71,6 +81,10 @@ class OllamaGenerator:
             "keep_alive": self.keep_alive,
             "options": settings,
         }
+        if self.payload_guard is not None:
+            self.payload_guard.check(
+                [message["content"] for message in payload["messages"]], destination=self.base_url
+            )
         try:
             if on_text is None:
                 response = self._client.post("/api/chat", json=payload)

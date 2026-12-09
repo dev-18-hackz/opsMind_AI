@@ -62,6 +62,9 @@ class InMemoryVectorStore:
         self._chunks.extend(chunks)
         self._vectors = vectors if self._vectors is None else np.vstack([self._vectors, vectors])
 
+    def all_chunks(self) -> list[Chunk]:
+        return list(self._chunks)
+
     def search(self, query_vector: np.ndarray, *, top_k: int = 3) -> list[SearchHit]:
         """Return up to ``top_k`` hits, most similar first. Ties keep insertion order."""
         check_top_k(top_k)

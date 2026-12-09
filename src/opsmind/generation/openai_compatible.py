@@ -6,7 +6,8 @@ works by changing the address, model and key in the settings.
 
 What leaves the machine: the system prompt, the retrieved passages and the
 question. Never point this at real company documents unless the service's data
-terms have been approved.
+terms have been approved. Every request is first checked by a ``PayloadGuard``
+(``opsmind.security``); the generator cannot be created without one.
 """
 
 import time
@@ -16,6 +17,7 @@ from urllib.parse import urlparse
 import httpx
 
 from opsmind.generation.base import Generation, GenerationError, Message, TextCallback
+from opsmind.security import PayloadGuard
 
 # Waiting longer than this for a rate limit is pointless in an interactive tool.
 MAX_WAIT_SECONDS = 60.0
@@ -39,13 +41,18 @@ class OpenAICompatibleGenerator:
         max_retries: int = 4,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        payload_guard: PayloadGuard,
     ) -> None:
+        if not isinstance(payload_guard, PayloadGuard):
+            raise GenerationError("A hosted model needs a PayloadGuard (opsmind.security).")
         if not api_key:
             raise GenerationError(
                 "No API key is set for the hosted model. Put OPSMIND_LLM_API_KEY=... "
                 "in your .env file (it is ignored by Git)."
             )
         self.model = model
+        self.payload_guard = payload_guard
+        self.external = True  # always: passages leave this machine
         self.base_url = base_url.rstrip("/")
         self.host = urlparse(self.base_url).hostname or self.base_url
         self.reasoning_effort = reasoning_effort
@@ -86,6 +93,10 @@ class OpenAICompatibleGenerator:
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             **settings,
         }
+        # The last check before the request: the exact message text that would be sent.
+        self.payload_guard.check(
+            [message["content"] for message in payload["messages"]], destination=self.host
+        )
         started = time.perf_counter()
         reply = self._post("/chat/completions", payload)
         try:

@@ -12,7 +12,9 @@ from opsmind.retrieval.vector_store import check_top_k, check_vectors
 DEFAULT_COLLECTION = "opsmind_chunks"
 # Raise when what the index stores changes, so an older index is rebuilt, not misread.
 # 2: chunks store the document title; superseded documents are left out by default.
-INDEX_FORMAT = "2"
+# 3: chunks store classification and provenance (source file, its SHA-256); an index built
+#    before that cannot say which passages are private, so it is refused.
+INDEX_FORMAT = "3"
 
 
 class ChromaVectorStore:
@@ -73,6 +75,16 @@ class ChromaVectorStore:
             metadatas=[_chunk_metadata(chunk) for chunk in chunks],
         )
 
+    def all_chunks(self) -> list[Chunk]:
+        """Every stored chunk (used to build the outgoing-payload guard)."""
+        found = self._collection.get(include=["documents", "metadatas"])
+        return [
+            _chunk_from(chunk_id, text, meta)
+            for chunk_id, text, meta in zip(
+                found["ids"], found["documents"], found["metadatas"], strict=True
+            )
+        ]
+
     def search(self, query_vector: np.ndarray, *, top_k: int = 3) -> list[SearchHit]:
         """Return up to ``top_k`` hits, most similar first."""
         check_top_k(top_k)
@@ -128,6 +140,9 @@ def _chunk_metadata(chunk: Chunk) -> dict[str, str | int]:
         "chunk_index": chunk.chunk_index,
         "start_char": chunk.start_char,
         "end_char": chunk.end_char,
+        "classification": chunk.classification,
+        "source_path": chunk.source_path,
+        "source_sha256": chunk.source_sha256,
     }
 
 
@@ -142,4 +157,8 @@ def _chunk_from(chunk_id: str, text: str, metadata: dict) -> Chunk:
         end_char=int(metadata["end_char"]),
         text=text,
         title=str(metadata.get("title", "")),
+        # Missing provenance reads as the most restrictive values, never as public.
+        classification=str(metadata.get("classification", "unclassified")),
+        source_path=str(metadata.get("source_path", "")),
+        source_sha256=str(metadata.get("source_sha256", "")),
     )

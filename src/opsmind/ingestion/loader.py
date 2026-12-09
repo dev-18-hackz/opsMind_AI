@@ -5,6 +5,7 @@ identity (``document_id``, ``title``, ``version``) and any other details as
 strings, for example ``effective_date`` or ``owner``.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -13,6 +14,10 @@ from opsmind.models import Document
 REQUIRED_FIELDS = ("document_id", "title", "version")
 # Optional metadata field "status". A document without it counts as current.
 STATUSES = ("current", "superseded")
+# Optional metadata field "classification": who may see the text. Without it a document is
+# "unclassified": usable with a local model, never sent to a model outside this machine.
+CLASSIFICATIONS = ("public", "synthetic", "internal", "private")
+UNCLASSIFIED = "unclassified"
 
 
 def metadata_path_for(text_path: Path) -> Path:
@@ -45,6 +50,11 @@ def load_document(text_path: Path) -> Document:
     not_text = sorted(key for key, value in extra.items() if not isinstance(value, str))
     if not_text:
         raise ValueError(f"{meta_path.name}: these values must be strings: {', '.join(not_text)}.")
+    if "classification" in extra and extra["classification"] not in CLASSIFICATIONS:
+        raise ValueError(
+            f"{meta_path.name}: classification must be one of {', '.join(CLASSIFICATIONS)}, "
+            f"not {extra['classification']!r}."
+        )
 
     return Document(
         document_id=metadata["document_id"],
@@ -53,7 +63,17 @@ def load_document(text_path: Path) -> Document:
         source=text_path.name,
         text=text_path.read_text(encoding="utf-8-sig"),
         metadata=extra,
+        source_path=str(text_path.resolve()),
     )
+
+
+def document_classification(document: Document) -> str:
+    """The document's classification, or ``unclassified`` when its metadata has none."""
+    return document.metadata.get("classification", UNCLASSIFIED)
+
+
+def text_sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def load_directory(directory: Path) -> list[Document]:
