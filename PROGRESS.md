@@ -3,6 +3,75 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-09 — Security fix: private passages never reach outside models (audit F4)
+
+Design record: `docs/security/2026-12-09-egress-guard.md`. Sandbox: `ruff` clean,
+`pytest` 293 passed (267 + 26 new), `pytest -m integration` 9 passed.
+
+Verified on the temporary office PC (Tushar's output, 2026-12-09): `ruff check` clean,
+`ruff format --check` 55 files, `pytest` 293 passed (26 in `test_egress_security.py`),
+`pytest -m integration` 9 passed, `opsmind index` 34 sections from 5 documents (index
+format 3, v1.0 left out), `pytest -m hosted` 1 passed (Groq reachable with the explicit
+no-document guard; it sends one fixed sentence, so it confirms connectivity, not the
+guard against document text).
+
+- Root cause traced: `classification` was read into document metadata but dropped when
+  chunks were built, so the index and the prompt had no idea what was private; the only
+  guard checked the documents-folder setting. Also found: an `OPSMIND_OLLAMA_URL` on another
+  host sent passages out with no check at all.
+- Reproduced first: on the old code a test captured a request body to the hosted service
+  containing a private passage.
+- Fix: every chunk carries classification, source path and source SHA-256 (index format 3;
+  older indexes are refused). Layer 1 (`ProvenancePolicy`, before the cache and the model)
+  re-reads each retrieved passage's source file and refuses unless it is allowed and
+  unchanged. Layer 2 (`PayloadGuard`, inside the hosted and remote-Ollama generators)
+  blocks any request sharing 8+ words with an indexed passage that is not verifiably allowed;
+  generators cannot be built without it. Default allowed: public, synthetic; internal and
+  private only if listed in `OPSMIND_OUTSIDE_ALLOWED_CLASSIFICATIONS`; unclassified never.
+- Mutation test: with both layers disabled 18 security tests fail (including the bypass);
+  with one disabled only that layer's own tests fail.
+- False refusals: 0 of 61 eval questions on the sample data (all synthetic). With one added
+  private document sharing a scope sentence with the public policies: 4 of 61 refused
+  (deliberate fail-closed; recorded as a limitation).
+- Still not exercised against the real service: an `opsmind ask` or `eval` through Groq
+  with the guard built from the real index (the tests use a mocked provider).
+- Proposed, not implemented: reproducible eval run records (design record, section 8).
+
+## 2026-12-09 — Stage 1 audit before Step 33 (no product code changed)
+
+Tushar asked for a critical review before the next milestone. Full report:
+`docs/audit/2026-12-09-stage1-audit.md`; reproduction scripts in
+`evals/analysis/` (Ruff clean). Sandbox: `ruff` clean, `pytest` 267 passed,
+`pytest -m integration` 9 passed (transformers resolved to 5.27.0 here vs
+5.26.0 on the PC: no lock file).
+
+Measured:
+
+- Grader leniency (evals/questions.jsonl sha `c1109cec`): of 51 answerable
+  questions, 6 pass with a content-free one-liner, 17 with another
+  question's reference answer, 5 with the reference's Yes/No flipped. 3B
+  gift-003 passed in both Step 30 runs with a false claim.
+- NLI logs reproduce exactly (142/142 sentences). The 27B run's 13 flagged
+  sentences: 6 NLI errors on the right passage, 2 contradictions raised by a
+  passage not about the question, 1 sentence needing the next sentence,
+  3 applying a rule to the asker's facts, 1 correct but ungrounded (gift-002:
+  section 2 not retrieved), 0 fixable by combining retrieved passages
+  (cause labels are Claude's and still need independent labelling).
+  True and false contradictions share confidence (sec-004 0.977 vs
+  leave-015 0.998), so no threshold separates them.
+- Retrieval, held out: first 16/21, any needed section in top 3 20/21, all
+  needed sections 19/21.
+- Hosted-model guard bypass demonstrated with a temporary index.
+- Cache: departments A (20 days) and B (25 days) sharing one cache file get
+  their own answers; identical inputs share an answer with citations
+  pointing to the current passages.
+- Step 32 runs record git commit `24c1a29`, not `4de0817`: the trv-003
+  grading fix was uncommitted at run time and the record does not show it.
+
+Earlier conclusions withdrawn or weakened: recalibrating NLI thresholds for
+27B; multi-passage NLI as the next step; "the 27B check gives more false
+alarms than catches"; Step 31's "remaining failures are model reasoning".
+
 ## 2026-12-08 — Step 32 measured: qwen/qwen3.8-27b on Groq, two runs
 
 Checks on the temporary PC: `pytest` 267 passed, `pytest -m hosted` 1
