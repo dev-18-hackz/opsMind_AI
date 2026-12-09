@@ -3,6 +3,44 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-09 — Evaluation runs record their full provenance (audit F6, F7 partly)
+
+Sandbox: `ruff` clean (55 files), `pytest` 313 passed (293 + 20 new), `pytest -m
+integration` 9 passed. Grader unchanged: `scoring.py`, `dataset.py` and
+`evals/questions.jsonl` are byte-identical.
+
+Verified on the temporary office PC (Tushar's output): `ruff` clean (57 files), `pytest`
+313 passed, `pytest -m integration` 9 passed. First PC run failed one test of mine:
+`write_text("\n")` writes "\r\n" on Windows, so the line-ending test doubled the "\r";
+the test now writes bytes (the code under test was right). `opsmind eval --limit 3`
+(run `20261209T160154Z`, qwen2.5:1.5b from `.env`) printed the uncommitted-changes warning
+and saved `code.diff`; read back from the PC: commit `de461ed`, dirty, diff hash matches
+the saved diff (9 changed files), the 2 new files listed as untracked with hashes; evaluator
+v1; index format 3, 34 chunks, 5 documents, all synthetic; prompt hash equal to the old
+field; Ollama digest `65ec0654...` for the tag; 24 settings recorded, no API key; per
+question the 3 retrieved chunk IDs, ranks and scores. Result 1/3 passed (1.5B, 3 questions:
+a plumbing check, not a measurement).
+
+- New `evaluation/provenance.py`; `opsmind eval` now saves `run.provenance` in
+  `summary.json`: full commit, dirty flag, `code.diff` (exact uncommitted changes) and
+  untracked file hashes; `EVALUATOR_VERSION` ("1") plus a hash of the scoring code; benchmark
+  hash and per-split counts; index fingerprint (chunk IDs, offsets, text, source hashes,
+  classifications) and its documents; system prompt text and layout hash; Ollama weight
+  digest, hosted served model and fingerprint; egress policy; every setting except the API
+  key (credentials in URLs removed); Python and library versions.
+- Per question in `results.jsonl`: `retrieved` (chunk ID, rank, score, source hash,
+  classification) and `generation_settings`.
+- Old fields are kept unchanged, so new runs stay comparable with historical ones.
+- Bug found by the new tests and fixed: two runs finishing in the same second crashed at
+  the end (`FileExistsError`) and lost the run's results; the second folder is now
+  `<time>-2`.
+- Checks: a temporary git repository proves a dirty tree is detected and that `code.diff`
+  applies back to the exact code; two runs on identical inputs give identical provenance;
+  editing a document or its classification changes the index fingerprint; API keys and URL
+  passwords never reach the run folder (each of these tests fails when its fix is removed).
+- Not done: a dependency lock file (F7) still needed; the environment record only shows what
+  was installed.
+
 ## 2026-12-09 — Security fix: private passages never reach outside models (audit F4)
 
 Design record: `docs/security/2026-12-09-egress-guard.md`. Sandbox: `ruff` clean,
@@ -33,8 +71,14 @@ guard against document text).
 - False refusals: 0 of 61 eval questions on the sample data (all synthetic). With one added
   private document sharing a scope sentence with the public policies: 4 of 61 refused
   (deliberate fail-closed; recorded as a limitation).
-- Still not exercised against the real service: an `opsmind ask` or `eval` through Groq
-  with the guard built from the real index (the tests use a mocked provider).
+- End to end on the PC against Groq (`$env:OPSMIND_ANSWER_BACKEND="openai_compatible"`,
+  `opsmind ask "How many annual leave days do employees receive?"`): start-up printed
+  "0 indexed passage(s) are not cleared"; the synthetic passages were sent; answer "20 days
+  ... [S1]", status `answered`, 7.1 s total, first words after 0.9 s. Not yet seen against
+  the real service: a refusal (only tested with a mocked provider, by design: no private
+  document should be indexed to try it).
+- Noticed, not investigated (not security): the CLI shows "reading 0.0 s, writing 0.0 s"
+  for Groq, and 7.1 s total against 0.9 s to first words in a single `ask`.
 - Proposed, not implemented: reproducible eval run records (design record, section 8).
 
 ## 2026-12-09 — Stage 1 audit before Step 33 (no product code changed)

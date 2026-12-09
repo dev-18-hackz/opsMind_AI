@@ -3,7 +3,8 @@
 Date: 2026-12-09. Fixes audit finding F4 (`docs/audit/2026-12-09-stage1-audit.md`).
 Status: implemented; verified in the sandbox and on the office PC (2026-12-09: Ruff clean,
 293 fast and 9 integration tests passed, `pytest -m hosted` passed, index rebuilt in
-format 3). Not yet exercised end to end against the real Groq service with document text.
+format 3), and end to end against Groq: `opsmind ask` on the sample index sent the
+synthetic passages and answered, after "0 indexed passage(s) are not cleared".
 
 ## 1. Threat model
 
@@ -193,9 +194,9 @@ Test map (request → test):
    question is only caught if it repeats 8+ words of an indexed private passage.
 7. **Moving the repository** makes every recorded source path stale: hosted use is refused
    until `opsmind index` is run again (fail closed, with that hint in the message).
-8. **Not exercised end to end against the real Groq service.** `pytest -m hosted` passed on
-   the PC, but it sends one fixed sentence with an explicit no-document guard. All
-   document-level checks use a mocked provider.
+8. **Refusals are tested only against a mocked provider.** The allowed path was confirmed
+   against Groq on the PC; demonstrating a refusal against the real service would need a
+   private document in the index, which is deliberately not done.
 
 ## 8. Proposal (not implemented): reproducible evaluation runs
 
