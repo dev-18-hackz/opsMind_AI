@@ -113,7 +113,7 @@ def summarize(questions: Sequence[EvalQuestion], results: Sequence[QuestionResul
     retrieval = [
         (q, r)
         for q, r in zip(questions, results, strict=True)
-        if q.expected_sections and not r.error
+        if q.needed_passages() and not r.error
     ]
     citations = [c for r in results for c in r.score.citations]
     timed = [r.seconds for r in results if not r.error]
@@ -147,6 +147,14 @@ def summarize(questions: Sequence[EvalQuestion], results: Sequence[QuestionResul
         ),
         "retrieval_hit_at_k": _fraction(
             sum(r.score.expected_section_rank is not None for _, r in retrieval), len(retrieval)
+        ),
+        # Every needed section among the passages, not just one of them (evaluator v2).
+        "retrieval_all_at_k": _fraction(
+            sum(
+                r.score.needed_total > 0 and r.score.needed_found == r.score.needed_total
+                for _, r in retrieval
+            ),
+            len(retrieval),
         ),
         "seconds_median": round(statistics.median(timed), 2) if timed else None,
         "seconds_max": round(max(timed), 2) if timed else None,

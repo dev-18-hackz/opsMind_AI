@@ -10,6 +10,9 @@ Status: early development.
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev]" -c constraints.txt
 pytest
 ```
+
+`constraints.txt` pins the exact library versions OpsMind is tested and measured with.
+`pytest` fails if the installed versions differ from it; reinstall with the command above.

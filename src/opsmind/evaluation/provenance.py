@@ -11,7 +11,8 @@ Every ``opsmind eval`` run saves, next to its results:
   hash, and the documents in it;
 * the prompt: the system prompt text, its hash, and a hash of how passages are laid out;
 * the model: backend, name, host, decoding (already recorded), Ollama's model digest;
-* the environment: Python and library versions;
+* the environment: Python and library versions, and any that differ from the
+  repository's ``constraints.txt`` (the lock file);
 * the egress policy: whether passages left the machine, and which classifications could.
 
 Per question, ``results.jsonl`` records the retrieved passages (chunk ID, rank, score,
@@ -31,12 +32,13 @@ from urllib.parse import urlsplit, urlunsplit
 
 from opsmind.models import Chunk, SearchHit
 
-# Bump whenever scoring.py, dataset.py or runner.py change what a score means, and record
-# the change in evals/README.md. v1: the grader as of Step 32 (commit 4de0817).
-EVALUATOR_VERSION = "1"
+# Bump whenever scoring.py, dataset.py, runner.py or rescore.py change what a score means, and
+# record the change in evals/README.md. v1: the grader as of Step 32 (commit 4de0817).
+# v2: gold evidence, all-sections retrieval, re-scoring (questions_v2.jsonl, 2026-12-09).
+EVALUATOR_VERSION = "2"
 PROVENANCE_VERSION = "1"
 
-_EVALUATOR_FILES = ("scoring.py", "dataset.py", "runner.py")
+_EVALUATOR_FILES = ("scoring.py", "dataset.py", "runner.py", "rescore.py")
 _PACKAGES = (
     "opsmind",
     "torch",
@@ -165,6 +167,46 @@ def prompt_identity(style: str) -> dict:
     }
 
 
+CONSTRAINTS_FILE = Path(__file__).resolve().parents[3] / "constraints.txt"
+
+
+def lock_status(path: Path = CONSTRAINTS_FILE) -> dict:
+    """The lock file's hash, and installed packages whose version differs from it.
+
+    Pins whose marker does not apply here, and pinned packages that are not installed, are
+    skipped; a local build label such as ``+cpu`` is ignored.
+    """
+    from packaging.requirements import Requirement
+    from packaging.version import Version
+
+    path = Path(path)
+    if not path.is_file():
+        return {"file": None}
+    data = path.read_bytes()
+    differs = {}
+    for raw in data.decode("utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        requirement = Requirement(line)
+        if requirement.marker is not None and not requirement.marker.evaluate():
+            continue
+        pinned = [s.version for s in requirement.specifier if s.operator == "=="]
+        if len(pinned) != 1:
+            raise ValueError(f"{path.name}: {line!r} must pin one exact version (==).")
+        try:
+            installed = importlib.metadata.version(requirement.name)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+        if Version(installed).public != Version(pinned[0]).public:
+            differs[requirement.name] = {"pinned": pinned[0], "installed": installed}
+    return {
+        "file": path.name,
+        "sha256": _sha256(_normalised(data)),
+        "differs": dict(sorted(differs.items())),
+    }
+
+
 def environment() -> dict:
     versions = {}
     for package in _PACKAGES:
@@ -176,6 +218,7 @@ def environment() -> dict:
         "python": platform.python_version(),
         "platform": platform.platform(),
         "packages": versions,
+        "constraints": lock_status(),
     }
 
 

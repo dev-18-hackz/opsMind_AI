@@ -100,7 +100,7 @@ def test_evaluator_identity_is_stable_and_names_its_files():
     first, second = provenance.evaluator_identity(), provenance.evaluator_identity()
     assert first == second
     assert first["version"] == provenance.EVALUATOR_VERSION
-    assert set(first["files"]) == {"scoring.py", "dataset.py", "runner.py"}
+    assert set(first["files"]) == {"scoring.py", "dataset.py", "runner.py", "rescore.py"}
 
 
 def test_benchmark_identity_matches_the_older_hash_and_counts_splits(tmp_path):
@@ -281,11 +281,17 @@ def local_run(monkeypatch, tmp_path):
         staticmethod(lambda *a, **k: WordHashEncoder()),
     )
     monkeypatch.setenv("OPSMIND_LLM_API_KEY", "sk-must-never-be-saved")
+    # Explicit values: environment variables (VS Code's Testing tab loads .env) must not
+    # change what this test checks.
     settings = Settings(
         _env_file=None,
         documents_dir=docs,
         index_dir=tmp_path / "index",
+        answer_backend="ollama",
+        ollama_model="qwen2.5:3b",
+        ollama_url="http://localhost:11434",
         verify_answers=False,
+        answer_cache=False,
         top_k=2,
     )
     assert cli.run_index(settings) == 0

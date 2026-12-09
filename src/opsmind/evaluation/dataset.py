@@ -4,6 +4,11 @@ Questions live in a JSON Lines file (one JSON object per line). Facts and
 forbidden claims are written as regular expressions so a program can check
 them. These checks are deliberately simple and visible; they can miss a
 correct answer worded differently, so failures are worth reading by hand.
+
+From evaluator v2 a question can list its gold ``evidence``: the exact sentences that hold
+the answer, each with its document, version and section. Evidence then decides which
+retrieved passages count as the right ones, so a question that needs two sections from two
+documents is only fully covered when both are retrieved.
 """
 
 import json
@@ -13,7 +18,9 @@ from pathlib import Path
 
 from opsmind.models import Chunk
 
-SPLITS = ("development", "held_out")
+# "held_out" is the v1 name. Its questions were read and acted on during development, so v2
+# calls the same questions "validation": a check of finished work, not an unseen test.
+SPLITS = ("development", "held_out", "validation")
 
 
 @dataclass(frozen=True)
@@ -25,6 +32,19 @@ class Fact:
 
     def found_in(self, text: str) -> bool:
         return all(pattern.search(text) for pattern in self.all_of)
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """A sentence (or part of one) in a document that supports the answer, quoted exactly."""
+
+    document_id: str
+    version: str
+    section: str
+    quote: str
+
+    def place(self) -> tuple[str, str, str]:
+        return (self.document_id, self.version, self.section)
 
 
 @dataclass(frozen=True)
@@ -42,14 +62,35 @@ class EvalQuestion:
     # given). Leave both empty for questions whose answer spans several documents.
     document_id: str | None = None
     document_version: str | None = None
+    evidence: tuple[Evidence, ...] = ()
 
     def is_expected(self, chunk: Chunk) -> bool:
         """True when ``chunk`` is one of the passages that hold the answer."""
+        if self.evidence:
+            return (chunk.document_id, chunk.version, chunk.section) in self.needed_passages()
         return (
             chunk.section in self.expected_sections
             and self.document_id in (None, chunk.document_id)
             and self.document_version in (None, chunk.version)
         )
+
+    def needed_passages(self) -> frozenset:
+        """Every place the answer needs. A chunk is one section, so a place is a section.
+
+        Without evidence (v1 questions) each expected section counts once, in any document
+        the question allows.
+        """
+        if self.evidence:
+            return frozenset(e.place() for e in self.evidence)
+        return frozenset(self.expected_sections)
+
+    def covers(self, chunk: Chunk) -> object | None:
+        """The needed place that ``chunk`` provides, or None."""
+        if not self.is_expected(chunk):
+            return None
+        if self.evidence:
+            return (chunk.document_id, chunk.version, chunk.section)
+        return chunk.section
 
 
 def load_questions(path: Path, *, split: str | None = None) -> list[EvalQuestion]:
@@ -99,6 +140,22 @@ def _parse(record: object, where: str) -> EvalQuestion:
             raise ValueError(f"{where}: {name!r} must be a non-empty string when given.")
     if record.get("document_version") and not record.get("document_id"):
         raise ValueError(f"{where}: 'document_version' needs a 'document_id'.")
+    evidence = _parse_evidence(record.get("evidence", []), f"{where} evidence")
+    if evidence:
+        given = [n for n in ("expected_sections", "document_id", "document_version") if n in record]
+        if given:
+            raise ValueError(
+                f"{where}: give either 'evidence' or {', '.join(repr(n) for n in given)}, "
+                "not both; evidence already names the document, version and section."
+            )
+        sections = sorted({e.section for e in evidence})
+        documents = {e.document_id for e in evidence}
+        versions = {(e.document_id, e.version) for e in evidence}
+        record = {
+            **record,
+            "document_id": documents.pop() if len(documents) == 1 else None,
+            "document_version": versions.pop()[1] if len(versions) == 1 else None,
+        }
     return EvalQuestion(
         id=record["id"],
         question=record["question"],
@@ -110,7 +167,22 @@ def _parse(record: object, where: str) -> EvalQuestion:
         kind=record.get("kind", ""),
         document_id=record.get("document_id"),
         document_version=record.get("document_version"),
+        evidence=evidence,
     )
+
+
+def _parse_evidence(items: object, where: str) -> tuple[Evidence, ...]:
+    if not isinstance(items, list):
+        raise ValueError(f"{where}: must be a list.")
+    names = ("document_id", "version", "section", "quote")
+    evidence = []
+    for position, item in enumerate(items):
+        if not isinstance(item, dict) or not all(
+            isinstance(item.get(n), str) and item[n].strip() for n in names
+        ):
+            raise ValueError(f"{where}[{position}]: needs non-empty {', '.join(names)}.")
+        evidence.append(Evidence(*(item[n] for n in names)))
+    return tuple(evidence)
 
 
 def _parse_facts(items: object, where: str) -> tuple[Fact, ...]:

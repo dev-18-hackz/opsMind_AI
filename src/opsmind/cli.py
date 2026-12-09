@@ -20,6 +20,7 @@ from time import perf_counter
 
 from opsmind import __version__
 from opsmind.config import Settings, get_settings
+from opsmind.evaluation.dataset import SPLITS
 from opsmind.models import SearchHit
 
 STATUS_NOTES = {
@@ -54,12 +55,22 @@ def main(argv: list[str] | None = None) -> int:
     chat.add_argument("--top-k", type=int, help="How many passages to give the model.")
     evaluate = commands.add_parser("eval", help="Score answers to the evaluation questions.")
     evaluate.add_argument(
-        "--questions", type=Path, default=Path("evals/questions.jsonl"), help="Question file."
+        "--questions", type=Path, default=Path("evals/questions_v2.jsonl"), help="Question file."
     )
-    evaluate.add_argument("--split", choices=["development", "held_out"], help="Only this split.")
+    evaluate.add_argument("--split", choices=list(SPLITS), help="Only this split.")
     evaluate.add_argument("--top-k", type=int, help="How many passages to give the model.")
     evaluate.add_argument(
         "--limit", type=int, help="Only the first N questions, for a quick check."
+    )
+    rescore = commands.add_parser(
+        "rescore", help="Score the answers of saved eval runs again, with the current evaluator."
+    )
+    rescore.add_argument("runs", type=Path, nargs="+", help="Run folders (artifacts/evals/...).")
+    rescore.add_argument(
+        "--questions", type=Path, default=Path("evals/questions_v2.jsonl"), help="Question file."
+    )
+    rescore.add_argument(
+        "--out", type=Path, default=Path("artifacts/rescores"), help="Where to save the results."
     )
     cache = commands.add_parser("cache", help="Show or delete saved answers.")
     cache.add_argument("action", choices=["info", "clear"], help="info: count; clear: delete all.")
@@ -73,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_index(settings)
         if args.command == "cache":
             return run_cache(settings, args.action)
+        if args.command == "rescore":
+            return run_rescore(args.runs, args.questions, args.out)
         top_k = args.top_k or settings.top_k
         if args.command == "search":
             return run_search(settings, args.question, top_k)
@@ -181,6 +194,45 @@ def run_cache(settings: Settings, action: str) -> int:
     return 0
 
 
+def run_rescore(runs: list[Path], questions_path: Path, out_root: Path) -> int:
+    """Re-score saved answers. The run folders are only read; results go to ``out_root``."""
+    from opsmind.evaluation.dataset import load_questions
+    from opsmind.evaluation.provenance import benchmark_identity, evaluator_identity
+    from opsmind.evaluation.rescore import rescore_run
+
+    questions = load_questions(questions_path)
+    identity = {
+        "evaluator": evaluator_identity(),
+        "benchmark": benchmark_identity(questions_path, questions),
+    }
+    out_root.mkdir(parents=True, exist_ok=True)
+    for run in runs:
+        report = rescore_run(run, questions)
+        report.update(identity)
+        target = out_root / f"{run.name}.json"
+        target.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", "utf-8")
+        saved, now = report["saved"]["passed"], report["rescored"]["passed"]
+        print(
+            f"{run.name}  {report['answer_model'] or '(model not recorded)'}\n"
+            f"  passed when saved {saved['found']}/{saved['total']}, "
+            f"now {now['found']}/{now['total']} (evaluator {identity['evaluator']['version']})"
+        )
+        for change in report["changed"]:
+            why = "; ".join(
+                [f"missing: {', '.join(change['facts_missing'])}"] * bool(change["facts_missing"])
+                + [f"forbidden: {', '.join(change['forbidden_found'])}"]
+                * bool(change["forbidden_found"])
+            )
+            print(
+                f"    {change['id']}: {'PASS' if change['saved'] else 'FAIL'} -> "
+                f"{'PASS' if change['now'] else 'FAIL'}" + (f" ({why})" if why else "")
+            )
+        if report["skipped"]:
+            print(f"    not re-scored: {', '.join(report['skipped'])}")
+        print(f"  saved to {target}")
+    return 0
+
+
 def git_state():
     from opsmind.evaluation.provenance import git_state as read_git_state
 
@@ -237,6 +289,13 @@ def run_eval(
     }
     code, diff = git_state()
     run_info["provenance"] = eval_provenance(settings, questions_path, questions, service, code)
+    differs = run_info["provenance"]["environment"]["constraints"].get("differs") or {}
+    if differs:
+        listed = ", ".join(f"{n} {v['installed']} (lock {v['pinned']})" for n, v in differs.items())
+        print(
+            f"Warning: {len(differs)} installed package(s) differ from constraints.txt: {listed}. "
+            'Reinstall with: python -m pip install -e ".[dev]" -c constraints.txt'
+        )
     if code.get("dirty"):
         print(
             "Warning: the working tree has uncommitted changes. They are recorded in the run "
@@ -328,7 +387,8 @@ def format_summary(summary: dict) -> str:
             f"  Supported citations   {part('supported_citations')}  "
             f"(sentences without a citation: {summary['uncited_sentences']})",
             f"  Right section found   first: {part('retrieval_hit_at_1')}, "
-            f"anywhere in the passages: {part('retrieval_hit_at_k')}",
+            f"anywhere in the passages: {part('retrieval_hit_at_k')}, "
+            f"all needed sections: {part('retrieval_all_at_k')}",
             f"  Time per question     median {summary['seconds_median']} s, "
             f"max {summary['seconds_max']} s "
             f"(passages shown after median {summary['search_seconds_median']} s)",

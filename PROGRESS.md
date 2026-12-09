@@ -3,6 +3,70 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-09 — Evaluator v2: stricter gold, evidence spans, re-scoring (audit F1, F8)
+
+Product code unchanged. Decision record and full tables:
+`docs/audit/2026-12-09-evaluator-v2.md`.
+
+Verified on the temporary office PC (Tushar's output, 2026-12-09): `ruff` clean (62 files),
+`pytest` 346 passed (including `test_environment.py`, so the installed packages match
+`constraints.txt`), `pytest -m integration` 9 passed. `opsmind rescore` on the fourteen
+61-question runs of 2026-12-08 gave exactly the sandbox figures (1.5B 37/36/35, 3B 47-52,
+27B 58 and 58; gift-003 PASS -> FAIL in the seven Step 29-30 3B runs).
+
+- New `evals/questions_v2.jsonl` (same 61 questions); `evals/questions.jsonl` is frozen
+  (a test checks its hash `c1109cec...`). `opsmind eval` now uses v2; `EVALUATOR_VERSION` "2".
+- Yes/no facts name the claim; opposite Yes/No forbidden where the reference starts with one;
+  gift-003 forbids justifying the refusal with the EUR 50 limit; trv-002 also needs EUR 250.
+- Gold evidence: exact quotes with document, version and section for every answerable
+  question; a test finds each quote in the sample documents. `held_out` is called
+  `validation` in v2 (those questions were seen during Steps 28-32).
+- Leniency probes on 51 answerable questions, v1 -> v2: content-free answers passing 6 -> 0;
+  Yes/No-flipped references 5 -> 0; other questions' references 17 -> 10 pairs, each read
+  and listed as genuinely correct. 16 grader regression tests; five deliberate weakenings of
+  the grader each made a test fail.
+- Changed verdicts on the 273 distinct saved answers: 2 answers, both PASS -> FAIL:
+  gift-003 (qwen2.5:3b, 7 runs; the known wrong-rule answer) and gift-005 (qwen2.5:1.5b,
+  2 runs; "No, you cannot go to the dinner." gives no reason). None FAIL -> PASS.
+- New `opsmind rescore`: re-scores saved answers (text and status only) without the model;
+  run folders are only read. v2 PASS of 61: qwen2.5:1.5b 35-37, qwen2.5:3b 47-52 (51-52 from
+  Step 30 on), qwen3.8-27b 58 and 58 (unchanged). The v1 leniency cost at most 1 false PASS
+  per run; the 3B-27B gap holds.
+- New retrieval metric "all needed sections" (`retrieval_all_at_k`). Current index,
+  validation: any needed passage 20/21, all 17/21 (v1 sections said 19): gift-002, gift-006,
+  cross-001 half-retrieved; trv-008 needs travel v1.0, which is not indexed by default.
+- Corrected `evals/README.md`: travel v1.0 is not indexed by default since Step 29 (F12).
+- Sandbox (before the PC): `ruff` clean; `pytest` 346 passed (317 + 29); `pytest -m
+  integration` 9 passed.
+- Limits: v2 is still word patterns; it only rejects wrong answers it anticipates. The 10
+  cross-pass pairs and the gift-005 rule are Claude's reading, to be checked by Tushar.
+
+## 2026-12-09 — Dependency lock file (audit F7)
+
+Sandbox first; on the PC `test_environment.py` passes (installed versions match the lock,
+2026-12-09, evaluator-v2 check). CI with the lock: not yet seen (`ci.yml` edit by hand). `constraints.txt` pins the 106 packages
+installed in the PC's `.venv` (read from its package folders; versions all measurements
+used) plus `uvloop` for Linux only. Install with
+`python -m pip install -e ".[dev]" -c constraints.txt` (README; header explains updates).
+
+- Drift was real: the sandbox, installed from the same `pyproject.toml` earlier today, had
+  16 packages at other versions (transformers 5.27.0 vs 5.26.0, regex, uvicorn,
+  opentelemetry ...).
+- A fresh Linux environment built only from the lock: all 105 applicable pins installed
+  exactly; `ruff` clean; `pytest` 317 passed; `pytest -m integration` 9 passed.
+- Found while testing the CI install: CPU-only torch from the PyTorch index cannot resolve
+  the pinned dependencies there, and the next step then pulled CUDA torch plus 18 NVIDIA
+  packages from PyPI. CI now installs torch from the CPU index with PyPI as an extra index,
+  under the same constraints (gives `2.15.0+cpu`).
+- `tests/test_environment.py` fails when installed versions differ from the lock (checked:
+  fails in the old drifted sandbox environment, passes in the lock-built one).
+  `opsmind eval` records the lock's hash and any differences in
+  `run.provenance.environment.constraints` and prints a warning when they differ.
+- `packaging` added to the dependencies (it was only installed indirectly).
+- Limitations: pins are versions, not file hashes (no `--require-hashes`, which needs
+  per-platform wheel hashes); the extra index on the torch step is limited to that step;
+  `pip` itself is not pinned.
+
 ## 2026-12-09 — Evaluation runs record their full provenance (audit F6, F7 partly)
 
 Sandbox: `ruff` clean (55 files), `pytest` 313 passed (293 + 20 new), `pytest -m
