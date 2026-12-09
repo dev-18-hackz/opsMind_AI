@@ -50,6 +50,35 @@ the failures in `artifacts/evals/<time>/results.jsonl` before drawing conclusion
 come from six short synthetic documents written for this project; good results on them are
 necessary, not sufficient, for real documents.
 
+## What each run records (from 2026-12-09)
+
+Besides `results.jsonl` and `summary.json`, every run records under `run.provenance` in
+`summary.json` (code in `src/opsmind/evaluation/provenance.py`):
+
+- **code**: the full commit, whether the working tree had changes, the changes themselves
+  (`code.diff` in the run folder, applicable with `git apply`) and the names and hashes of
+  untracked files. `opsmind eval` warns when the tree is not clean: commit before runs you
+  will compare.
+- **evaluator**: `EVALUATOR_VERSION` and a hash of `scoring.py`, `dataset.py` and `runner.py`.
+- **benchmark**: the question file's hash (the older `questions_sha256` field is kept), the
+  number of questions per split.
+- **index**: format, chunk count, a fingerprint over every chunk's ID, offsets, text, source
+  hash and classification, and the documents in it.
+- **prompt**: the system prompt text, its hash, and a hash of how passages are laid out.
+- **model**: backend, name, address (credentials removed), Ollama's weight digest for the
+  tag, and for hosted models the model version and fingerprint the service reported.
+- **egress**: whether passages left the machine and which classifications could.
+- **settings**: every setting except the API key; **environment**: Python and library versions.
+
+Per question, `results.jsonl` adds `retrieved` (chunk ID, rank, score, source hash,
+classification of each passage the model saw) and `generation_settings`.
+
+**Evaluator versions.** Bump `EVALUATOR_VERSION` in `provenance.py` whenever a change to the
+scoring code or to the meaning of a fact or forbidden pattern can change a score, and record it
+below. Version 1 is the grader as of Step 32 (commit `4de0817`); runs before 2026-12-09 have no
+provenance block and are all version 1 with the lenient grading described in
+`docs/audit/2026-12-09-stage1-audit.md`.
+
 ## Changes to the questions
 
 - 2026-12-07: leave-009's forbidden pattern also catches "eligible for / entitled to the full"

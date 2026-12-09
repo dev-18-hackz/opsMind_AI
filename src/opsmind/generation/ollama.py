@@ -121,6 +121,20 @@ class OllamaGenerator:
             output_seconds=_seconds(final, "eval_duration"),
         )
 
+    def model_digest(self) -> str | None:
+        """The digest of the model's weights; a tag such as qwen2.5:3b can be re-pulled."""
+        try:
+            response = self._client.get("/api/tags")
+            self._check_status(response)
+            models = response.json().get("models", [])
+        except (httpx.HTTPError, GenerationError, ValueError, AttributeError):
+            return None
+        for entry in models:
+            if isinstance(entry, dict) and self.model in (entry.get("name"), entry.get("model")):
+                digest = entry.get("digest")
+                return digest if isinstance(digest, str) else None
+        return None
+
     def preload(self) -> None:
         """Ask Ollama to load the model now, so the first question does not wait for it."""
         payload = {"model": self.model, "messages": [], "keep_alive": self.keep_alive}

@@ -115,7 +115,7 @@ class OpenAICompatibleGenerator:
             output_tokens=int(usage.get("completion_tokens", 0)),
             seconds=float(usage.get("total_time", time.perf_counter() - started)),
             hit_token_limit=choice.get("finish_reason") == "length",
-            settings={**settings, "host": self.host},
+            settings={**settings, "host": self.host, **_served(reply)},
             prompt_seconds=float(usage.get("prompt_time", 0.0)),
             output_seconds=float(usage.get("completion_time", 0.0)),
         )
@@ -178,6 +178,16 @@ class OpenAICompatibleGenerator:
                 f"(HTTP 429): {_short(response.text)}"
             )
         raise GenerationError(f"{self.host} returned HTTP {status}: {_short(response.text)}")
+
+
+def _served(reply: dict) -> dict:
+    """What the service says actually answered: model version and backend fingerprint."""
+    served = {}
+    if isinstance(reply.get("model"), str):
+        served["served_model"] = reply["model"]
+    if isinstance(reply.get("system_fingerprint"), str):
+        served["system_fingerprint"] = reply["system_fingerprint"]
+    return served
 
 
 def _wait_seconds(response: httpx.Response, attempt: int) -> float:

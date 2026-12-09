@@ -129,3 +129,24 @@ def test_flagging_is_reported_for_wrong_and_correct_answers():
     assert summary["wrong_answers_flagged"] == {"found": 1, "total": 1, "rate": 1.0}
     assert summary["correct_answers_flagged"] == {"found": 0, "total": 1, "rate": 0.0}
     assert "Flagged for checking  wrong answers 1/1, correct answers 0/1" in format_summary(summary)
+
+
+def test_two_reports_in_the_same_second_get_separate_folders(tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+
+    import opsmind.evaluation.runner as runner
+
+    class FrozenClock:
+        @staticmethod
+        def now(tz=None):
+            return datetime(2026, 12, 9, 15, 0, 0, tzinfo=UTC)
+
+    monkeypatch.setattr(runner, "datetime", FrozenClock)
+    questions = [DAYS]
+    results = run_evaluation(questions, fake_answer)
+    summary = summarize(questions, results)
+    first = write_report(results, summary, {"run": 1}, tmp_path)
+    second = write_report(results, summary, {"run": 2}, tmp_path)
+    assert (first.name, second.name) == ("20261209T150000Z", "20261209T150000Z-2")
+    assert json.loads((first / "summary.json").read_text())["run"] == {"run": 1}
+    assert json.loads((second / "summary.json").read_text())["run"] == {"run": 2}

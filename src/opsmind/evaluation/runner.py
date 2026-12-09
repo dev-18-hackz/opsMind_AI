@@ -4,12 +4,13 @@ import hashlib
 import json
 import statistics
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
 
 from opsmind.evaluation.dataset import EvalQuestion
+from opsmind.evaluation.provenance import retrieved_passages
 from opsmind.evaluation.scoring import Score, score_answer
 from opsmind.generation.answer import Answer
 
@@ -32,6 +33,10 @@ class QuestionResult:
     split: str = ""
     # Meaning check per sentence: (verdict, label, entailment, contradiction, sentence).
     checks: tuple[tuple, ...] = ()
+    # Which passages the model was given (chunk ID, rank, score, source hash, classification).
+    retrieved: tuple[dict, ...] = ()
+    # What the model server reported using (decoding, host, served model, digest ...).
+    generation_settings: dict = field(default_factory=dict)
 
 
 def run_evaluation(
@@ -74,6 +79,8 @@ def run_evaluation(
                     )
                     for c in reply.checks
                 ),
+                retrieved=retrieved_passages(s.hit for s in reply.sources),
+                generation_settings=dict(g.settings) if g else {},
             )
         results.append(result)
         if progress:
@@ -193,17 +200,32 @@ def _fraction(found: int, total: int) -> dict:
 
 
 def write_report(
-    results: Sequence[QuestionResult], summary: dict, run_info: dict, out_root: Path
+    results: Sequence[QuestionResult],
+    summary: dict,
+    run_info: dict,
+    out_root: Path,
+    extra_files: dict[str, bytes] | None = None,
 ) -> Path:
-    """Save results.jsonl and summary.json in a new time-stamped folder; return the folder."""
+    """Save results.jsonl, summary.json and any ``extra_files`` in a new time-stamped folder."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    folder = out_root / stamp
-    folder.mkdir(parents=True, exist_ok=False)
+    out_root.mkdir(parents=True, exist_ok=True)
+    # Two runs finishing in the same second must not lose results or overwrite each other.
+    for attempt in range(1, 1000):
+        folder = out_root / (stamp if attempt == 1 else f"{stamp}-{attempt}")
+        try:
+            folder.mkdir()
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise FileExistsError(f"No free folder name for {stamp} in {out_root}.")
     with (folder / "results.jsonl").open("w", encoding="utf-8") as handle:
         for result in results:
             handle.write(json.dumps(asdict(result), ensure_ascii=False) + "\n")
     report = {"run": run_info, "summary": summary}
     (folder / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    for name, data in (extra_files or {}).items():
+        (folder / name).write_bytes(data)
     return folder
 
 

@@ -9,6 +9,7 @@ saved answers.
 
 import argparse
 import hashlib
+import json
 import subprocess
 import sys
 import textwrap
@@ -180,6 +181,12 @@ def run_cache(settings: Settings, action: str) -> int:
     return 0
 
 
+def git_state():
+    from opsmind.evaluation.provenance import git_state as read_git_state
+
+    return read_git_state()
+
+
 def run_eval(
     settings: Settings,
     questions_path: Path,
@@ -228,6 +235,13 @@ def run_eval(
         "evidence_min_score": settings.evidence_min_score,
         "answer_cache": False,
     }
+    code, diff = git_state()
+    run_info["provenance"] = eval_provenance(settings, questions_path, questions, service, code)
+    if code.get("dirty"):
+        print(
+            "Warning: the working tree has uncommitted changes. They are recorded in the run "
+            "folder (code.diff, untracked file hashes); commit before runs you will compare."
+        )
     print(
         f"Evaluating {len(questions)} question(s) with {answer_model_name(settings)}, top {top_k}, "
         f"citations by {'OpsMind' if settings.answer_style == 'opsmind_cites' else 'the model'} ..."
@@ -238,11 +252,31 @@ def run_eval(
 
     try:
         generator.preload()
+        model = run_info["provenance"]["model"]
+        model["ollama_digest"] = (
+            generator.model_digest() if hasattr(generator, "model_digest") else None
+        )
         results = run_evaluation(questions, service.answer, progress=show)
     finally:
         generator.close()
+    model["served_models"] = sorted(
+        {
+            str(r.generation_settings["served_model"])
+            for r in results
+            if "served_model" in r.generation_settings
+        }
+    )
+    model["system_fingerprints"] = sorted(
+        {
+            str(r.generation_settings["system_fingerprint"])
+            for r in results
+            if "system_fingerprint" in r.generation_settings
+        }
+    )
     summary = summarize(questions, results)
-    folder = write_report(results, summary, run_info, out_root)
+    folder = write_report(
+        results, summary, run_info, out_root, extra_files={"code.diff": diff} if diff else None
+    )
     print()
     print(format_summary(summary))
     print(f"\nSaved results to {folder}")
@@ -310,6 +344,50 @@ def format_summary(summary: dict) -> str:
 
 def _groups(fractions: dict) -> str:
     return ", ".join(f"{name} {v['found']}/{v['total']}" for name, v in fractions.items())
+
+
+def eval_provenance(settings: Settings, questions_path: Path, questions, service, code) -> dict:
+    """Everything needed to reproduce an evaluation run (see evaluation/provenance.py)."""
+    from opsmind.evaluation import provenance
+    from opsmind.retrieval.chroma_store import INDEX_FORMAT
+
+    store = getattr(service, "index_store", None)
+    index = (
+        provenance.index_identity(
+            store.all_chunks(), collection=settings.collection_name, index_format=INDEX_FORMAT
+        )
+        if store is not None
+        else {"available": False}
+    )
+    guard = getattr(getattr(service, "_generator", None), "payload_guard", None)
+    # Every setting except secrets, so nothing that changes a run is left out.
+    recorded_settings = json.loads(settings.model_dump_json(exclude={"llm_api_key"}))
+    for name in ("ollama_url", "llm_base_url"):
+        recorded_settings[name] = provenance.redact_url(recorded_settings[name])
+    return {
+        "version": provenance.PROVENANCE_VERSION,
+        "code": code,
+        "evaluator": provenance.evaluator_identity(),
+        "benchmark": provenance.benchmark_identity(questions_path, questions),
+        "index": index,
+        "prompt": provenance.prompt_identity(settings.answer_style),
+        "model": {
+            "backend": settings.answer_backend,
+            "name": answer_model_name(settings),
+            "base_url": provenance.redact_url(
+                settings.ollama_url
+                if settings.answer_backend == "ollama"
+                else settings.llm_base_url
+            ),
+        },
+        "egress": {
+            "sends_outside": sends_outside(settings),
+            "allowed_classifications": list(settings.outside_allowed_classifications),
+            "passages_not_cleared": getattr(guard, "denied_count", None),
+        },
+        "settings": recorded_settings,
+        "environment": provenance.environment(),
+    }
 
 
 def _git_commit() -> str | None:
@@ -441,6 +519,7 @@ def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = Tru
         verifier=verifier,
         egress_check=egress_check,
     )
+    service.index_store = store  # read by eval_provenance for the index fingerprint
     return service, generator
 
 
