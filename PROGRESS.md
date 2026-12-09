@@ -3,6 +3,24 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-09 — Pushed; plain file names for the stricter grading
+
+- Pushed provenance, lock file and evaluator version 2 (merge commit `5528d34`). The push was
+  first rejected: commit `00cfc03` on GitHub had deleted `CLAUDE.md`. Tushar's decision:
+  `CLAUDE.md` stays off GitHub (it lists PC names, paths and hardware); it is now in
+  `.gitignore` and kept on the PC and in the claude.ai project. Earlier commits still contain
+  it. CI result for this push: not yet seen.
+- Renamed for clarity (contents and fingerprints unchanged): `evals/questions_v2.jsonl` ->
+  `evals/questions.jsonl`; the old `evals/questions.jsonl` -> `evals/archive/
+  questions_2026-12-08.jsonl` (sha `c1109cec...`, the file every earlier run used);
+  `tests/test_eval_gold_v2.py` -> `tests/test_eval_question_set.py`;
+  `tests/test_eval_v2_scoring.py` -> `tests/test_eval_evidence_and_rescore.py`;
+  `docs/audit/2026-12-09-evaluator-v2.md` -> `docs/audit/2026-12-09-stricter-grading.md`.
+  "Gold" is now "reference" in code and docs. `opsmind eval` and `rescore` default to
+  `evals/questions.jsonl` again. The audit scripts in `evals/analysis/` read the archived file
+  (path only; `grader_leniency.py` still gives 17 / 5 / 6 on it).
+- Sandbox: `ruff` clean, `pytest` 346 passed, `pytest -m integration` 9 passed.
+
 ## 2026-12-09 — Evaluator v2: stricter gold, evidence spans, re-scoring (audit F1, F8)
 
 Product code unchanged. Decision record and full tables:

@@ -1,6 +1,6 @@
 """How easily do wrong answers pass the PASS grader? Reads only the question file.
 
-Usage: python evals/analysis/grader_leniency.py evals/questions.jsonl
+Usage: python evals/analysis/grader_leniency.py evals/archive/questions_2026-12-08.jsonl
 """
 
 import json

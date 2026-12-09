@@ -25,7 +25,7 @@ today unless marked *reported*. The scripts that produced them are in `evals/ana
 | F11 | Prompt-injection handling is minimal and untested | Risk | Medium |
 | F12 | Documentation drift (`evals/README.md` says v1.0 is indexed on purpose; it is not since Step 29) | Verified | Low |
 
-Baseline health in the sandbox: `ruff check` clean, `ruff format --check` clean (44 files; 50 with `evals/analysis/`),
+Baseline health in the sandbox: `ruff check` clean, `ruff format --check` clean (44 files),
 `pytest` **267 passed**, `pytest -m integration` **9 passed**. This matches the PC. Passing
 tests say the code does what its tests say; they say nothing about answer correctness.
 
@@ -58,7 +58,8 @@ claim that remaining failures are mainly model reasoning.
 
 ### F1 — The PASS grader is lenient enough to pass wrong answers (High, P0)
 
-**Evidence** (`evals/analysis/grader_leniency.py`, run against `evals/questions.jsonl`, sha
+**Evidence** (`evals/analysis/grader_leniency.py`, run against `evals/questions.jsonl` — since
+2026-12-09 archived as `evals/archive/questions_2026-12-08.jsonl` — sha
 `c1109cec…`):
 
 | Wrong answer fed to the grader | Answerable questions it passes (of 51) |
@@ -134,8 +135,8 @@ confidence; no threshold separates them.
 `private`. What is sent to Groq is whatever is in the **index**. Demonstrated
 (`evals/analysis/private_guard_bypass.py`): index `data/private/salaries.txt` with Ollama,
 then run with `documents_dir=data/sample` and the hosted backend → `make_generator` accepts,
-and the retriever returns `HR-SAL` "CONFIDENTIAL: CEO salary EUR 900,000." for the next
-question. Other bypasses: any folder not literally named `private`
+and the retriever returns `HR-SAL 'CONFIDENTIAL: the CEO salary is EUR 900,000.'` for the
+next question. Other bypasses: any folder not literally named `private`
 (`data/confidential`, `data/HR-private`).
 
 Currently no real document has been indexed, so no data has leaked; that is a fact about usage,
@@ -285,8 +286,8 @@ Design:
    milestone. Size: quality first, about 40–60 questions with exact gold evidence spans.
 5. Adversarial cases live in development so they can be iterated on.
 
-Risk: a small sealed set gives wide confidence intervals (about ±10–13 percentage points
-at 95% for n=60). Report intervals, not just counts.
+Risk: a small sealed set gives wide confidence intervals (about ±10–13 percentage points at 95% for n=60). Report
+intervals, not just counts.
 
 ### B — Multi-passage evidence
 
@@ -296,8 +297,8 @@ conditions/negation/temporal scope are left to the NLI model; a contradiction fr
 beats "not confirmed" even if the passage is about something else; contradiction and
 insufficient evidence are distinguished; one threshold for all models.
 
-The decisive measurement is the last row of the F3 table: **0** of the 13 flagged 27B sentences would
-be fixed by combining retrieved passages. The largest group is NLI error on the right passage.
+The decisive measurement is the last row of the F3 table: **0** of the 13 flagged 27B sentences would be
+fixed by combining retrieved passages. The largest group is NLI error on the right passage.
 
 Approaches compared:
 
@@ -387,7 +388,7 @@ Not in this milestone: new models, new retrieval components, API, UI.
 Sandbox: Python 3.12, `pip install -e ".[dev]"` (torch CPU), then from the repo root:
 
 ```text
-python evals/analysis/grader_leniency.py evals/questions.jsonl
+python evals/analysis/grader_leniency.py evals/archive/questions_2026-12-08.jsonl
 python evals/analysis/nli_pairs.py . 20261208T221933Z 20261208T194127Z   # -> artifacts/analysis_pairs.jsonl
 python evals/analysis/retrieval_all_vs_any.py
 python evals/analysis/cache_ab.py

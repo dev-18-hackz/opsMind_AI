@@ -1,11 +1,21 @@
-# Evaluator v2 (audit F1, F8; gold evidence for §4-D)
+# Stricter grading: evaluator version 2 (audit F1, F8; reference evidence for §4-D)
+
+Names used here: **version 1** is the grader and question file as of Step 32 (now
+`evals/archive/questions_2026-12-08.jsonl`); **version 2** is the stricter grading from this
+change (`evals/questions.jsonl`). **Reference evidence** is the exact policy sentences a
+correct answer rests on (often called "gold" evidence in evaluation work). Tables and short
+notes abbreviate the versions as v1 and v2.
+
+File names: written first as `evals/questions_v2.jsonl`, `tests/test_eval_gold_v2.py`,
+`tests/test_eval_v2_scoring.py` and `docs/audit/2026-12-09-evaluator-v2.md`; renamed the same
+day to the names used below. File contents and fingerprints did not change in the rename.
 
 Date: 2026-12-09. Status: implemented and measured in the sandbox on copies of the PC's saved
 runs; **verified on the PC** the same day: Ruff clean, 346 and 9 tests passed, and
 `opsmind rescore` printed exactly the figures in section 4.
 
 Product code is unchanged: only `src/opsmind/evaluation/`, the `rescore` command, the question
-files, tests and documentation changed. The v1 question file and every saved run are unchanged.
+files, tests and documentation changed. The version 1 question file is archived unchanged, and every saved run is unchanged.
 
 ## 1. What was wrong (from the Stage 1 audit)
 
@@ -22,13 +32,13 @@ question without a document (cross-001) accepted "1. Scope" from any document.
 
 | Option | Verdict |
 | --- | --- |
-| Edit `questions.jsonl` in place | Rejected. Saved runs name this file and its hash; v1 numbers must stay reproducible. |
-| **New file `questions_v2.jsonl`, v1 frozen by a hash test** | Chosen. Same 61 questions, same IDs and wording. |
+| Edit the question file and keep no copy | Rejected. Saved runs record the file's hash; version 1 numbers must stay reproducible. |
+| **Archive the version 1 file unchanged (hash test), new patterns in `questions.jsonl`** | Chosen. Same 61 questions, same IDs and wording. |
 | LLM judge | Rejected for now: a second model with its own errors and cost. Useful later as a second opinion, never as the only grader. |
 | Human grading of every answer | Most accurate, does not scale; right for the claim-level set (§4-E), not for every run. |
 | Make patterns stricter everywhere | Rejected. Stricter regexes also reject correct paraphrases. Each change was limited to a probe that showed a fault, and checked against every saved answer. |
 
-Rules applied to the gold:
+Rules applied to the answer patterns:
 
 1. A yes/no fact names the claim ("fines are not reimbursed", "gift cards are cash
    equivalents"), not just a negation word.
@@ -36,7 +46,7 @@ Rules applied to the gold:
 3. A yes/no answer must state the rule it rests on. Consequence, chosen deliberately: "No, you
    cannot go to the dinner." no longer passes gift-005 (it gives no reason; a guess looks the
    same).
-4. Each answerable question lists its gold **evidence**: exact sentences with document,
+4. Each answerable question lists its reference **evidence**: exact sentences with document,
    version and section. A test checks every quote appears word for word in that section of the
    sample documents. Evidence also decides which retrieved passages count.
 5. `held_out` is renamed `validation` in v2: those questions were read and acted on during
@@ -44,7 +54,7 @@ Rules applied to the gold:
 
 ## 3. Grader regression tests (measured)
 
-`tests/test_eval_gold_v2.py`, 16 tests:
+`tests/test_eval_question_set.py`, 16 tests:
 
 | Probe on the 51 answerable questions | v1 | v2 |
 | --- | --- | --- |
@@ -64,8 +74,8 @@ the unmodified copy passed.
 
 ## 4. Effect on real answers (measured, sandbox, copies of the PC's 25 saved runs)
 
-Every changed verdict across the 273 distinct saved answers to the current questions, v1 gold
-versus v2 gold:
+Every changed verdict across the 273 distinct saved answers to the current questions, version 1
+patterns versus version 2 patterns:
 
 | Question | Answer (abridged) | v1 | v2 | Reading |
 | --- | --- | --- | --- | --- |
@@ -77,7 +87,7 @@ contractors.") was fixed before the numbers below; it is now a test.
 
 `opsmind rescore` on every saved 61-question run (PASS out of 61):
 
-| Run | Model | Saved (grader of the day) | v1 gold now | v2 | v2 development | v2 validation |
+| Run | Model | Saved (grader of the day) | Version 1 now | Version 2 | V2 development | V2 validation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 20261208T142409Z | qwen2.5:1.5b | 36 | 37 | 37 | 25/37 | 12/24 |
 | 20261208T143102Z | qwen2.5:1.5b | 35 | 37 | 36 | 24/37 | 12/24 |
@@ -94,8 +104,8 @@ contractors.") was fixed before the numbers below; it is now a test.
 | 20261208T221933Z | qwen/qwen3.8-27b (Groq) | 58 | 58 | **58** | 37/37 | 21/24 |
 | 20261208T222240Z | qwen/qwen3.8-27b (Groq) | 58 | 58 | **58** | 37/37 | 21/24 |
 
-"Saved" versus "v1 gold now" differ for runs before Step 30/31 because the grader changed
-then (already recorded in PROGRESS.md); "v1 gold now" versus "v2" is the effect of this change.
+"Saved" versus "Version 1 now" differ for runs before Step 30/31 because the grader changed
+then (already recorded in PROGRESS.md); "Version 1 now" versus "Version 2" is the effect of this change.
 
 What this shows:
 
@@ -106,7 +116,7 @@ What this shows:
   built to recognise. A wrong answer phrased in a way no pattern anticipates can still pass.
   Only independent human labels (§4-E) can estimate that rate.
 
-## 5. Retrieval with gold evidence (measured, sandbox, current index without version 1.0)
+## 5. Retrieval with reference evidence (measured, sandbox, current index without version 1.0)
 
 | | Development (33) | Validation (21) |
 | --- | --- | --- |
@@ -122,14 +132,15 @@ travel version 1.0, which is not indexed by default; by design, see `evals/READM
 
 ## 6. Files
 
-New: `evals/questions_v2.jsonl`, `src/opsmind/evaluation/rescore.py`,
-`tests/test_eval_gold_v2.py` (16), `tests/test_eval_v2_scoring.py` (13), this document.
+New: `evals/archive/questions_2026-12-08.jsonl` (the version 1 file, moved unchanged),
+`src/opsmind/evaluation/rescore.py`, `tests/test_eval_question_set.py` (16),
+`tests/test_eval_evidence_and_rescore.py` (13), this document.
 Changed: `evaluation/dataset.py` (evidence, `validation` split), `evaluation/scoring.py`
 (`score_text`, needed passages found/total), `evaluation/runner.py` (`retrieval_all_at_k`),
-`evaluation/provenance.py` (`EVALUATOR_VERSION = "2"`, rescore.py hashed), `cli.py` (v2 default
-question file, `--split` choices, `rescore` command, summary line),
+`evaluation/provenance.py` (`EVALUATOR_VERSION = "2"`, rescore.py hashed), `cli.py` (`--split` choices, `rescore` command, summary line),
 `tests/test_eval_provenance.py` (file list), `evals/README.md`.
-Unchanged on purpose: `evals/questions.jsonl`, `evals/analysis/*`, every saved run.
+`evals/questions.jsonl` now holds the version 2 patterns. The audit's scripts in
+`evals/analysis/` read the archived file (path changed only). Every saved run is unchanged.
 
 Results in the sandbox: Ruff clean; `pytest` 346 passed; `pytest -m integration` 9 passed.
 

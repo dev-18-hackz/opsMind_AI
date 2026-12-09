@@ -1,4 +1,4 @@
-"""Evaluator v2 mechanics: gold evidence, all-sections retrieval and re-scoring saved runs."""
+"""Reference evidence, all-sections retrieval and re-scoring of saved runs."""
 
 import json
 from pathlib import Path
@@ -46,7 +46,7 @@ def answer_with(*places, text: str = "Outside the leave policy [S1].") -> Answer
     return Answer("q", text, AnswerStatus.ANSWERED, sources, ("S1",), (), None)
 
 
-# ---- Gold evidence in the question file ----
+# ---- Reference evidence in the question file ----
 
 
 def test_evidence_names_the_places_and_any_other_document_does_not_count(tmp_path):
@@ -119,7 +119,7 @@ def saved(qid, question, answer, *, status="answered", passed=True, error=None):
     }
 
 
-def test_rescoring_uses_the_new_gold_and_skips_changed_questions(tmp_path):
+def test_rescoring_uses_the_new_patterns_and_skips_changed_questions(tmp_path):
     question = load_questions(write(tmp_path, CROSS))[0]
     records = [
         saved("cross", CROSS["question"], "Yes, both apply."),  # v1 passed, now fails

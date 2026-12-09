@@ -16,7 +16,11 @@ def main() -> None:
     store = InMemoryVectorStore()
     build_index(Path("data/sample"), store, embedder)
     retriever = Retriever(store, embedder)
-    questions = [q for q in load_questions(Path("evals/questions.jsonl")) if q.expected_sections]
+    questions = [
+        q
+        for q in load_questions(Path("evals/archive/questions_2026-12-08.jsonl"))
+        if q.expected_sections
+    ]
     totals: dict[str, dict[str, int]] = {}
     for q in questions:
         hits = retriever.search(q.question, top_k=3)

@@ -5,8 +5,8 @@ forbidden claims are written as regular expressions so a program can check
 them. These checks are deliberately simple and visible; they can miss a
 correct answer worded differently, so failures are worth reading by hand.
 
-From evaluator v2 a question can list its gold ``evidence``: the exact sentences that hold
-the answer, each with its document, version and section. Evidence then decides which
+From evaluator version 2 a question can list its reference ``evidence``: the exact sentences
+that hold the answer, each with its document, version and section. Evidence then decides which
 retrieved passages count as the right ones, so a question that needs two sections from two
 documents is only fully covered when both are retrieved.
 """

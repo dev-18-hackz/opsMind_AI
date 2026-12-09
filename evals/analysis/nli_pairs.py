@@ -23,7 +23,7 @@ def main(repo: Path, runs: list[str]) -> None:
     build_index(repo / "data/sample", store, embedder)
     retriever = Retriever(store, embedder)
     nli = NliScorer.load()
-    questions = {q.id: q for q in load_questions(repo / "evals/questions.jsonl")}
+    questions = {q.id: q for q in load_questions(repo / "evals/archive/questions_2026-12-08.jsonl")}
     out_path = repo / "artifacts" / "analysis_pairs.jsonl"
     out_path.parent.mkdir(exist_ok=True)
     with out_path.open("w", encoding="utf-8") as out:

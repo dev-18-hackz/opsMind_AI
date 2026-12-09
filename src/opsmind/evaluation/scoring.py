@@ -41,7 +41,7 @@ class Score:
     expected_section_rank: int | None
     baseline_facts_found: tuple[str, ...]
     evidence_facts_found: tuple[str, ...] = ()  # in the passages shown before the answer
-    # How many of the places the answer needs (sections; with gold evidence, a document,
+    # How many of the places the answer needs (sections; with reference evidence, a document,
     # version and section each) were among the passages. Retrieval is only complete when
     # every one was found; ``expected_section_rank`` is satisfied by any one of them.
     needed_found: int = 0

@@ -1,21 +1,26 @@
 # Evaluation questions
 
-`questions_v2.jsonl` holds one question per line, scored by `opsmind eval` (evaluator v2, from
-2026-12-09). `questions.jsonl` is the v1 file: it is kept unchanged (a test checks its hash) so
-that v1 scores stay reproducible. Do not edit it; change `questions_v2.jsonl` instead.
+`questions.jsonl` holds one question per line, scored by `opsmind eval`. Since 2026-12-09 it
+has stricter answer patterns and reference evidence (evaluator version 2).
+
+`archive/questions_2026-12-08.jsonl` is the question file as it was until then (evaluator
+version 1). It is kept unchanged (a test checks its SHA-256, which saved runs also record) so
+that older scores stay reproducible. Never edit an archived file; to change the questions,
+edit `questions.jsonl`, and if the change alters what a score means, archive the current file
+first and bump `EVALUATOR_VERSION`.
 
 | Field | Meaning |
 | --- | --- |
 | `id` | Unique name, e.g. `leave-001`. |
 | `question` | Asked exactly as written. |
 | `answerable` | `true` if the documents answer it; `false` if the right reply is the "not covered" sentence. |
-| `evidence` | (v2) The exact sentences that hold the answer: `document_id`, `version`, `section`, `quote`. A test checks each quote appears word for word in that section. Evidence decides which retrieved passages count, so a question needing two sections from two documents is only fully covered when both are retrieved. A question with `evidence` must not also give `expected_sections`, `document_id` or `document_version`. |
-| `expected_sections` | (v1, and v2 questions without evidence) Sections that hold the answer; used to check retrieval. May be empty. |
+| `evidence` | (version 2) The exact sentences that hold the answer: `document_id`, `version`, `section`, `quote`. A test checks each quote appears word for word in that section. Evidence decides which retrieved passages count, so a question needing two sections from two documents is only fully covered when both are retrieved. A question with `evidence` must not also give `expected_sections`, `document_id` or `document_version`. |
+| `expected_sections` | (version 1, and questions without evidence) Sections that hold the answer; used to check retrieval. May be empty. |
 | `document_id`, `document_version` | The document (and version) those sections must come from. Section names repeat across documents ("1. Scope"), so a section from another document does not count. Leave both out when the answer spans several documents. |
 | `required_facts` | Facts the answer must state. Each has a `name` and `all_of`: regular expressions that must **all** match (case-insensitive). |
 | `forbidden` | Claims the answer must not make, written the same way. |
 | `reference_answer` | A correct answer, for people. A test checks that it passes its own patterns. |
-| `split` | `development` (used while building) or `validation` (v2; v1 called it `held_out`). |
+| `split` | `development` (used while building) or `validation` (called `held_out` in version 1). |
 | `kind` | Label used to group results, e.g. `factual`, `trick`, `version`, `off_topic_lure`. |
 
 ## Documents
@@ -30,7 +35,7 @@ sentence, and retrieval counts it as incomplete.
 ## Development and validation questions
 
 Use `development` questions while changing OpsMind. The `validation` questions (called
-`held_out` in v1) were read and acted on during Steps 28-32, so they are no longer an unseen
+`held_out` in version 1) were read and acted on during Steps 28-32, so they are no longer an unseen
 test: use them to check a finished change, and say that they have been seen when reporting.
 A new, sealed test collection is planned (audit §4-A). Both splits contain every document and
 some questions that must be refused.
@@ -48,7 +53,7 @@ What `opsmind eval` reports:
   this same rule, so they always count as supported; there, **sentences without a citation** are
   the sentences no passage supports, and that is the number to watch.
 - **Retrieval**: whether an expected section was the first passage, or among those given, and
-  (v2) whether **all** needed sections were among them. The first two count a question as found
+  (version 2) whether **all** needed sections were among them. The first two count a question as found
   when any one needed section is there; only the third shows a half-retrieved answer.
 - **Time** per question, and how soon the passages could be shown. Saved answers are never
   reused during an evaluation.
@@ -88,9 +93,9 @@ below. Version 1 is the grader as of Step 32 (commit `4de0817`); runs before 202
 provenance block and are all version 1 with the lenient grading described in
 `docs/audit/2026-12-09-stage1-audit.md`.
 
-- **Version 2** (2026-12-09): `questions_v2.jsonl` with claim-specific facts for yes/no
-  questions, gold evidence spans, the `validation` split name, and the all-sections retrieval
-  metric. Details and v1/v2 scores of every saved run: `docs/audit/2026-12-09-evaluator-v2.md`.
+- **Version 2** (2026-12-09): claim-specific facts for yes/no questions, reference evidence,
+  the `validation` split name, and the all-sections retrieval metric. Details, and version 1
+  and 2 scores of every saved run: `docs/audit/2026-12-09-stricter-grading.md`.
 
 ## Re-scoring saved runs
 
@@ -100,9 +105,10 @@ re-scored (they depend only on the answer text and status); retrieval and citati
 passages, which older runs did not save. Run folders are only read; results go to
 `artifacts/rescores/<run>.json` with the evaluator and question-file identity. "Passed when
 saved" is what the grader of that day decided, so a difference can also come from earlier
-grader changes: compare with `--questions evals/questions.jsonl` to separate the two.
+grader changes: compare with `--questions evals/archive/questions_2026-12-08.jsonl` to separate
+the two.
 
-Grader regression tests (`tests/test_eval_gold_v2.py`): every reference answer must pass; no
+Grader regression tests (`tests/test_eval_question_set.py`): every reference answer must pass; no
 content-free answer ("No, that is not allowed."), no yes/no-flipped reference and no other
 question's reference may pass, except listed pairs where the other reference really answers
 the question. Run the leniency probes again after any change to a pattern, and check every
@@ -110,9 +116,10 @@ changed verdict on saved answers by reading the answer.
 
 ## Changes to the questions
 
-Entries before 2026-12-09 are changes to the v1 file, made before it was frozen.
+Entries before 2026-12-09 describe the version 1 file, now archived.
 
-- 2026-12-09 (evaluator v2, `questions_v2.jsonl`): yes/no facts now name the claim, not just
+- 2026-12-09 (version 2; first written as `questions_v2.jsonl`, renamed to `questions.jsonl`
+  the same day, the version 1 file moved to `archive/`): yes/no facts now name the claim, not just
   "no" (exp-006 own claims, exp-007 fines, exp-010 card slips, sec-004 contractors, sec-010
   passwords, gift-003 cash equivalents, gift-005 the tender, leave-003, exp-004, trv-007);
   leave-001, leave-003, leave-004, trv-008 and gift-002 forbid the opposite yes/no; gift-003

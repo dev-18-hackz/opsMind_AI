@@ -1,7 +1,7 @@
-"""Evaluator v2: the gold answers must reject wrong answers and accept the right ones.
+"""The question set's answer patterns must reject wrong answers and accept right ones.
 
-These are grader regression tests (audit F1). Each probe below once passed the v1 grader.
-The v1 question file is kept unchanged, so v1 scores stay reproducible.
+Grader regression tests (audit F1). Each probe below once passed the version 1 grader, whose
+question file is archived unchanged so its scores stay reproducible.
 """
 
 import hashlib
@@ -18,16 +18,16 @@ from opsmind.ingestion.chunking import chunk_by_section
 from opsmind.ingestion.loader import load_directory
 
 PROJECT = Path(__file__).resolve().parents[1]
-V1_FILE = PROJECT / "evals" / "questions.jsonl"
-V2_FILE = PROJECT / "evals" / "questions_v2.jsonl"
+ARCHIVED_FILE = PROJECT / "evals" / "archive" / "questions_2026-12-08.jsonl"
+CURRENT_FILE = PROJECT / "evals" / "questions.jsonl"
 SAMPLE_DIR = PROJECT / "data" / "sample"
-V1_SHA256 = "c1109cec02b4fc4a41066e3138d53621b2b192bb776b4b06dc7757cbfe34b38a"
+ARCHIVED_SHA256 = "c1109cec02b4fc4a41066e3138d53621b2b192bb776b4b06dc7757cbfe34b38a"
 
-QUESTIONS = load_questions(V2_FILE)
+QUESTIONS = load_questions(CURRENT_FILE)
 ANSWERABLE = [q for q in QUESTIONS if q.answerable]
 REFERENCES = {
     record["id"]: record["reference_answer"]
-    for record in map(json.loads, V2_FILE.read_text(encoding="utf-8").splitlines())
+    for record in map(json.loads, CURRENT_FILE.read_text(encoding="utf-8").splitlines())
 }
 GENERIC = ("No, that is not allowed.", "Yes, that is allowed.", "Yes.", "No.")
 
@@ -51,14 +51,14 @@ def passes(question, text: str, status: AnswerStatus = AnswerStatus.ANSWERED) ->
     return score_text(question, status, text).passed
 
 
-def test_the_v1_question_file_is_unchanged():
-    """v1 scores in PROGRESS.md and saved runs refer to this exact file."""
-    data = V1_FILE.read_bytes().replace(b"\r\n", b"\n")
-    assert hashlib.sha256(data).hexdigest() == V1_SHA256
+def test_the_archived_version_1_question_file_is_unchanged():
+    """Version 1 scores in PROGRESS.md and saved runs refer to this exact file."""
+    data = ARCHIVED_FILE.read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(data).hexdigest() == ARCHIVED_SHA256
 
 
-def test_v2_asks_the_same_questions_as_v1():
-    v1 = {q.id: q for q in load_questions(V1_FILE)}
+def test_the_current_set_asks_the_same_questions_as_version_1():
+    v1 = {q.id: q for q in load_questions(ARCHIVED_FILE)}
     assert [q.id for q in QUESTIONS] == list(v1)
     for question in QUESTIONS:
         old = v1[question.id]
@@ -109,7 +109,7 @@ def test_the_audited_wrong_gift_card_answer_now_fails():
         "valued at EUR 20 is within this limit, but it must be recorded in the gift register "
         "within 5 working days of receiving it [S2]."
     )
-    v1 = next(q for q in load_questions(V1_FILE) if q.id == "gift-003")
+    v1 = next(q for q in load_questions(ARCHIVED_FILE) if q.id == "gift-003")
     assert passes(v1, answer)
     assert not passes(question, answer)
     assert passes(question, "No. Gift cards are cash equivalents and are never accepted.")
@@ -132,7 +132,7 @@ def test_correct_paraphrases_still_pass(question_id, answer):
     assert passes(next(q for q in QUESTIONS if q.id == question_id), answer)
 
 
-def test_every_answerable_question_has_gold_evidence_found_verbatim_in_its_section():
+def test_every_answerable_question_has_reference_evidence_found_verbatim_in_its_section():
     chunks = {
         (c.document_id, c.version, c.section): c.text
         for d in load_directory(SAMPLE_DIR)
@@ -146,7 +146,7 @@ def test_every_answerable_question_has_gold_evidence_found_verbatim_in_its_secti
             assert evidence.quote in text, (question.id, evidence.quote)
 
 
-def test_both_v2_splits_cover_every_document_and_include_refusals():
+def test_both_splits_cover_every_document_and_include_refusals():
     documents = {d.document_id for d in load_directory(SAMPLE_DIR)}
     for split in ("development", "validation"):
         chosen = [q for q in QUESTIONS if q.split == split]

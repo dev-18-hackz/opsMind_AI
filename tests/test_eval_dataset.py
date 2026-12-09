@@ -11,7 +11,8 @@ from opsmind.ingestion.loader import load_directory
 from opsmind.models import Chunk
 
 PROJECT = Path(__file__).resolve().parents[1]
-QUESTIONS_FILE = PROJECT / "evals" / "questions.jsonl"
+# Version 1 checks below keep running against the archived file they were written for.
+QUESTIONS_FILE = PROJECT / "evals" / "archive" / "questions_2026-12-08.jsonl"
 SAMPLE_DIR = PROJECT / "data" / "sample"
 
 VALID = {

@@ -34,7 +34,8 @@ from opsmind.models import Chunk, SearchHit
 
 # Bump whenever scoring.py, dataset.py, runner.py or rescore.py change what a score means, and
 # record the change in evals/README.md. v1: the grader as of Step 32 (commit 4de0817).
-# v2: gold evidence, all-sections retrieval, re-scoring (questions_v2.jsonl, 2026-12-09).
+# v2: reference evidence, all-sections retrieval, re-scoring (2026-12-09). The v1 questions
+# are kept in evals/archive/questions_2026-12-08.jsonl.
 EVALUATOR_VERSION = "2"
 PROVENANCE_VERSION = "1"
 

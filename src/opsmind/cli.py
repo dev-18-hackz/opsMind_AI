@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     chat.add_argument("--top-k", type=int, help="How many passages to give the model.")
     evaluate = commands.add_parser("eval", help="Score answers to the evaluation questions.")
     evaluate.add_argument(
-        "--questions", type=Path, default=Path("evals/questions_v2.jsonl"), help="Question file."
+        "--questions", type=Path, default=Path("evals/questions.jsonl"), help="Question file."
     )
     evaluate.add_argument("--split", choices=list(SPLITS), help="Only this split.")
     evaluate.add_argument("--top-k", type=int, help="How many passages to give the model.")
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     rescore.add_argument("runs", type=Path, nargs="+", help="Run folders (artifacts/evals/...).")
     rescore.add_argument(
-        "--questions", type=Path, default=Path("evals/questions_v2.jsonl"), help="Question file."
+        "--questions", type=Path, default=Path("evals/questions.jsonl"), help="Question file."
     )
     rescore.add_argument(
         "--out", type=Path, default=Path("artifacts/rescores"), help="Where to save the results."
