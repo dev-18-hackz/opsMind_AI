@@ -3,6 +3,74 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-11 — Meaning check measured against hand labels (audit §4-E)
+
+Tushar's decision: his first labels are final. He judged "true" as "true and right for
+this question", so his labels and Claude's measure different things; both are reported,
+not merged. Two of his labels were corrected after he agreed they misread the policy
+(gift-003 gift cards are banned whatever their value; leave-015 HR approval only for
+exceptions). Agreement stays low (kappa 0.35 true, 0.22 backed; 51 of 150 differ).
+
+The check's flag = "not confirmed" or "contradicted"; 28 of 150 sentences were flagged.
+
+| Labels | Problem sentences caught | Fine sentences flagged | Flags that were right |
+| --- | --- | --- | --- |
+| Tushar, "true and right for this question" | 12 of 48 (25%, 95% CI 15-39%) | 16 of 100 (16%, 10-24%) | 12 of 28 (43%) |
+| Claude, "true as a statement" | 7 of 20 (35%, 18-57%) | 21 of 130 (16%, 11-23%) | 7 of 28 (25%) |
+| Claude, "backed by the passages shown" | 8 of 19 (42%, 23-64%) | 20 of 131 (15%, 10-22%) | 8 of 28 (29%) |
+
+- Under every definition the check misses most problem sentences and most of its flags are
+  false alarms. "Contradicted" was said 8 times; right 3-4 times.
+- 27B: by Claude's labels 4 sentences were wrong and the check caught 1, while flagging 12
+  fine ones. 3B: caught 6 of 16, flagged 9 fine ones.
+- Tushar's "backed" labels were yes for 146 of 150 and are not used for conclusions.
+- Lesson for the sealed test collection: write the label definitions with worked examples
+  and have both labellers try 10 shared items before labelling the rest.
+
+## 2026-12-11 — First labels for the meaning check: low agreement, definitions to settle
+
+Tushar labelled all 150 sentences in the labelling page (2026-12-09 and 2026-12-11), saved as
+`evals/labelling/labels_tushar.csv`. Claude labelled them separately afterwards
+(`labels_claude.csv`), without looking at Tushar's labels or at the check's verdicts for
+these items; Claude had read the audit, which discusses about a dozen of them.
+
+- Agreement is low: the labels differ on 53 of 150 sentences; Cohen's kappa 0.34 for
+  "correct", 0.22 for "grounded".
+- Main cause is the definitions, not the facts. Tushar marked true sentences that do not
+  answer the question on their own as partly or no (25 partly vs yes, e.g. "Do not
+  investigate the incident yourself."; verbatim policy sentences such as "Any exception
+  requires written approval from Human Resources." as no). "Grounded" was yes for 146 of 150,
+  including sentences that contradict the passage shown (sec-004 "does not apply to
+  contractors"), so it was probably read as "the passages are about this".
+- One policy misreading: gift-003, note "EUR 20 is less than EUR 50, so it should be
+  acceptable"; the policy bans gift cards whatever their value, so the correct refusal was
+  labelled no.
+- Not yet a measurement. Claude's labels alone (one labeller, not adjudicated): the check
+  flags 8 of 19 sentences not fully grounded (recall 0.42, 95% interval 0.23-0.64) and 20 of
+  131 grounded ones (false-positive rate 0.15, 0.10-0.22); "contradicted" is right 3 of 8
+  times against "correct".
+- Next: agree the definitions, then settle the 53 disagreements; only then report the
+  confusion matrix.
+
+## 2026-12-09 — Hand labels for the meaning check: set and tool ready (audit §4-E)
+
+Sandbox only; labelling not started. Nothing in the product changed.
+
+- `evals/labelling/sentences_2026-12-09.jsonl`: the 150 distinct sentences the meaning check
+  judged in the four Step 30/32 runs (3B and 27B), each with question, whole answer and the
+  3 passages the model was given (retrieval re-run, as in the audit). Verdicts, scores,
+  citations (OpsMind cites only confirmed sentences), run and model are left out.
+  89 sentences from development questions, 61 from validation. The check flagged 28 of the
+  150 (20 not confirmed, 8 contradicted).
+- Labels per sentence: correct and grounded, each yes / partly / no / unsure.
+- `src/opsmind/evaluation/label_scoring.py` (confusion matrix, rates with 95% Wilson
+  intervals, Cohen's kappa) and `evals/labelling/score_labels.py` (looks verdicts up in the
+  runs; per split and per model). `tests/test_label_scoring.py`: 12 tests.
+- Labelling page (claude.ai artifact "OpsMind sentence labelling", private to Tushar): one
+  sentence at a time, keys 1-4 / Q-R, saves to the page's database so Claude can read the
+  labels, Copy-as-CSV as a fallback.
+- Sandbox: `ruff` clean, `pytest` 358 passed.
+
 ## 2026-12-09 — Pushed; plain file names for the stricter grading
 
 - Pushed provenance, lock file and evaluator version 2 (merge commit `5528d34`). The push was
