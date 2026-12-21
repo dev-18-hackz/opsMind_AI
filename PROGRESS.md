@@ -3,6 +3,40 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-21 — Oracle experiments prepared (audit §4-D); first runs on the PC
+
+First PC runs (Tushar's output, Groq qwen/qwen3.8-27b, condition `retrieved`):
+
+- Run 1: 58/61 (trv-008, gift-006, cross-001 failed, as on 2026-12-08), but the script
+  crashed while saving (`code.diff` is bytes; my bug, missed because the sandbox smoke test
+  ran outside a git repository). Fixed and re-tested inside a repository with uncommitted
+  changes.
+- Run 2 (`artifacts/oracle/20261221T172402Z`): 42/61 because 17 questions hit Groq's limit:
+  this model now allows **100 requests per day** (HTTP 429 "requests per day (RPD): Limit
+  100"), not about 1,000 as noted on 2026-12-08. The run took 1 h 48 min of retries.
+- Run 2 also refused exp-008 although the right passage was first ("The provided policy
+  documents do not answer this question."); it passed in run 1 and both 2026-12-08 runs with
+  the same passages. So Groq answers are not fully repeatable despite temperature 0 and
+  seed 0: differences of one or two questions between conditions are noise.
+- Changed: `oracle_eval.py --ids` (run only named questions) and `--changed-only` (skip
+  questions whose passages equal `retrieved`; in the sandbox only 4 questions differ for
+  `retrieved_plus`); `oracle_compare.py` merges partial runs and compares all conditions on
+  the same questions.
+
+
+- `evals/analysis/oracle_eval.py CONDITION`: runs the question set with the configured answer
+  model, changing only the passages given: `retrieved` (normal), `oracle` (exactly the
+  reference-evidence passages; off-topic questions keep the retrieved ones) or
+  `retrieved_plus` (retrieved, plus any missing reference passage at the end). Reference
+  passages come from `data/sample` with the index's loader and chunker, so travel 1.0
+  (trv-008) is available; the egress guard still checks every passage; no answer cache.
+  Saved like an eval run (with provenance) under `artifacts/oracle/`.
+- `evals/analysis/oracle_compare.py RUN...`: PASS per condition and split, and the questions
+  whose result changes.
+- Sandbox smoke test with a fake model that echoes the passages it got: trv-003 oracle =
+  Flights only; trv-008 oracle = hotels v1.0 and v2.0; retrieved_plus = the 3 retrieved
+  plus travel 1.0 hotels. `ruff` clean, `pytest` 362 passed.
+
 ## 2026-12-21 — Answer model Groq on the PC; citations back to word overlap
 
 - Tushar switched the PC to Groq (`OPSMIND_ANSWER_BACKEND=openai_compatible` in `.env`).
@@ -19,6 +53,9 @@ results confirmed by command output.
   not-confirmed list. Sandbox: `ruff` clean, `pytest` 362 passed (2 tests rewritten for the
   new rule), `pytest -m integration` 9 passed. Details in
   `docs/audit/2026-12-21-sentence-check.md`.
+- Verified on the PC (Tushar's output): `ruff` clean, `pytest` 362 passed, `pytest -m
+  integration` 9 passed; trv-003 re-asked: both sentences now cite [S1] (Flights). Commit
+  `6e91324`, pushed.
 
 ## 2026-12-21 — Sentence-check warnings off by default; two cheap fixes tested and rejected
 

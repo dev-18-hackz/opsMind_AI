@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpsMind: policy answers with sources</title>
+<meta name="description" content="OpsMind is a retrieval-augmented assistant that answers questions about company policy documents and cites the exact policy text behind every sentence. Built and measured as an auditable system.">
+<meta property="og:title" content="OpsMind: policy answers with sources">
+<meta property="og:description" content="A RAG assistant for policy documents, built to be measured: versioned evaluation, an egress guard for private documents, and honest numbers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a careful engineering write-up; confident, plain, no hype.
+   IDEA: a transit map: the question travels stop by stop from documents to a cited answer.
+   PICTURE: the pipeline drawn as a line with stations, and the answer card with its source.
+   COLOUR and TYPE: deep green field, white, lime-white highlight, coral for failures. Inter Tight + Inter.
+   LAYOUT: hero with answer card; the line; results; the audit story; built/limits/roadmap; footer. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1412);--soft-bg:light-dark(#f3f6f4,#141d1a);--ink:light-dark(#122019,#e5ece8);--soft:light-dark(#53645d,#9fb1a9);--line:light-dark(#dde5e1,#26322e);--deep:#00463c;--deep2:#0b5a4d;--lime:#e6f5c8;--mark:light-dark(#e6f5c8,#2f421c);--coral:#ff6f59;--ok:light-dark(#00704f,#5fd0a3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+a{color:inherit}
+.band{padding:clamp(40px,6vw,88px) max(5vw,18px)}
+.in{max-width:1180px;margin:0 auto}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--deep);color:#fff}
+.nav{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;justify-content:space-between;max-width:1180px;margin:0 auto 44px}
+.brand{font-family:"Inter Tight",sans-serif;font-weight:700;font-size:20px;letter-spacing:.2px}
+.links{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px}
+.links a{color:#cfe3dc;text-decoration:none}.links a:hover{color:#fff;text-decoration:underline}
+.hgrid{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(28px,4vw,56px);align-items:center}
+@media(max-width:900px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.hero h1{font-size:clamp(34px,4.6vw,52px)}
+.lede{color:#d3e6df;font-size:clamp(17px,1.6vw,19px);max-width:56ch;margin:18px 0 26px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:10px;font-weight:600;text-decoration:none}
+.btn.main{background:var(--lime);color:#0c2a22}
+.btn.ghost{border:1px solid #3d8a7b;color:#fff}
+.term{background:#062c25;border:1px solid #1c6b5c;border-radius:14px;padding:clamp(16px,2.2vw,24px);box-shadow:0 24px 60px -20px rgba(0,0,0,.55);font-size:15px}
+.term .q{font:600 15px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#9fd4c3;margin:0 0 14px}
+.term .lab{font-size:12.5px;color:#8fb9ac;margin:12px 0 6px}
+.src{background:#0b3c33;border-left:3px solid var(--lime);border-radius:6px;padding:10px 12px;color:#d9ece6}
+.src b{display:block;font-size:13px;color:#e6f5c8;margin-bottom:4px}
+.src mark{background:#2f5a1c;color:#f2fbe3;padding:0 2px;border-radius:3px}
+.ans{color:#fff;font-size:16.5px;line-height:1.55}
+.ans sup{background:var(--lime);color:#0c2a22;border-radius:4px;padding:0 5px;font-size:11.5px;font-weight:700;margin-left:2px}
+.time{color:#8fb9ac;font-size:13px;margin-top:12px}
+.note{color:#9fc4b8;font-size:13px;margin-top:14px}
+</style>
+<header class="band hero">
+  <nav class="nav" aria-label="Sections">
+    <span class="brand">OpsMind</span>
+    <div class="links">
+      <a href="#how">How it works</a><a href="#results">Results</a><a href="#audit">The audit</a><a href="#roadmap">Roadmap</a>
+      <a href="https://github.com/dev-18-hackz/opsMind_AI">GitHub</a>
+    </div>
+  </nav>
+  <div class="hgrid">
+    <div>
+      <h1>Policy answers you can check, line by line.</h1>
+      <p class="lede">OpsMind answers questions about company policy documents and cites the exact policy text behind every sentence. It is built as a measured, auditable system: every change is scored on a fixed question set, and private documents cannot leave the machine.</p>
+      <div class="cta">
+        <a class="btn main" href="https://github.com/dev-18-hackz/opsMind_AI">View the code</a>
+        <a class="btn ghost" href="#results">See the numbers</a>
+      </div>
+    </div>
+    <div class="term" aria-label="Example answer">
+      <p class="q">$ opsmind ask "Can I fly business class to Singapore on a 12-hour flight?"</p>
+      <div class="lab">Policy text, shown first (0.01 s)</div>
+      <div class="src"><b>S1 · Business Travel Policy v2.0 · 3. Flights</b><mark>Business class is allowed only for flights of more than 10 hours and needs approval from the head of department.</mark></div>
+      <div class="lab">Answer, with sources added by OpsMind</div>
+      <p class="ans" style="margin:0">Yes, you can fly business class on a 12-hour flight, as it is allowed for flights of more than 10 hours<sup>S1</sup>. However, this requires approval from the head of department<sup>S1</sup>.</p>
+      <p class="time">0.7 s in total · qwen3.8-27b via Groq</p>
+    </div>
+  </div>
+  <p class="in note">Real output, shortened. All documents shown on this page are synthetic.</p>
+</header>
+
+<style>
+.kicker{color:var(--soft);font-weight:600;font-size:15px;margin:0 0 8px}
+.h2{font-size:clamp(28px,3.4vw,42px);max-width:22ch}
+.intro{color:var(--soft);max-width:68ch;margin:14px 0 0}
+.line{position:relative;margin-top:44px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.line::before{content:"";position:absolute;left:3%;right:3%;top:22px;height:6px;border-radius:3px;background:var(--deep)}
+.stop{position:relative;text-align:center;padding:0 2px}
+.dot{width:50px;height:50px;margin:0 auto 12px;border-radius:50%;background:var(--bg);border:6px solid var(--deep);display:grid;place-items:center;font:700 15px "Inter Tight",sans-serif;color:var(--deep);position:relative}
+.stop.guard .dot{border-color:var(--coral);color:var(--coral)}
+.stop h3{font-size:16px;margin-bottom:6px}
+.stop p{margin:0;color:var(--soft);font-size:14px;line-height:1.45}
+@media(max-width:860px){.line{grid-template-columns:minmax(0,1fr);gap:0}.line::before{left:22px;right:auto;top:10px;bottom:10px;width:6px;height:auto}
+.stop{display:grid;grid-template-columns:50px minmax(0,1fr);gap:16px;text-align:left;padding:0 0 22px}.dot{margin:0}}
+</style>
+<section class="band" id="how">
+  <div class="in">
+    <p class="kicker">How it works</p>
+    <h2 class="h2">From a question to a cited answer in seven stops.</h2>
+    <p class="intro">Retrieval-augmented generation: find the passages that answer the question, show them, and let a language model answer from those passages only. OpsMind, not the model, decides which passage each sentence cites.</p>
+    <div class="line">
+      <div class="stop"><div class="dot">1</div><div><h3>Index</h3><p>Documents split by section with exact offsets, version and classification per chunk.</p></div></div>
+      <div class="stop"><div class="dot">2</div><div><h3>Search</h3><p>Pinned MiniLM embeddings in ChromaDB; top 3 passages.</p></div></div>
+      <div class="stop"><div class="dot">3</div><div><h3>Show</h3><p>Passages appear before the model writes a word.</p></div></div>
+      <div class="stop guard"><div class="dot">4</div><div><h3>Guard</h3><p>Private or unclassified text never reaches a hosted model.</p></div></div>
+      <div class="stop"><div class="dot">5</div><div><h3>Answer</h3><p>Ollama locally or Groq hosted; temperature 0, fixed seed.</p></div></div>
+      <div class="stop"><div class="dot">6</div><div><h3>Cite</h3><p>Each sentence gets the passage that shares its words.</p></div></div>
+      <div class="stop"><div class="dot">7</div><div><h3>Check</h3><p>An NLI model scores each sentence; recorded in every evaluation.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.res{background:var(--soft-bg)}
+.rgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);margin-top:34px;align-items:start}
+@media(max-width:900px){.rgrid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,2.4vw,28px)}
+.panel h3{font-size:19px;margin-bottom:4px}
+.sub{color:var(--soft);font-size:14px;margin:0 0 18px}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.8em;gap:12px;align-items:center;margin-bottom:14px}
+.bar .nm{font-weight:600;font-size:15px}.bar .nm small{display:block;font-weight:400;color:var(--soft);font-size:13px}
+.track{height:26px;background:var(--soft-bg);border-radius:6px;overflow:hidden}
+.fill{height:100%;background:var(--deep2);border-radius:6px}
+.fill.top{background:var(--deep)}
+.bar .v{font:700 17px "Inter Tight",sans-serif;text-align:right;white-space:nowrap}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fact{border-top:3px solid var(--deep);padding-top:10px}
+.fact.bad{border-color:var(--coral)}
+.fact b{font:700 clamp(26px,3vw,34px) "Inter Tight",sans-serif;display:block;white-space:nowrap}
+.fact span{color:var(--soft);font-size:14px;line-height:1.4;display:block}
+.small{color:var(--soft);font-size:14px;margin:18px 0 0}
+</style>
+<section class="band res" id="results">
+  <div class="in">
+    <p class="kicker">Results so far</p>
+    <h2 class="h2">The bigger model answers 58 of 61 questions, in about two seconds.</h2>
+    <p class="intro">Measured on 6 synthetic policy documents and 61 questions: 37 for development, 24 for validation, 10 that must be refused. A pass needs the right behaviour, every required fact and no forbidden claim.</p>
+    <div class="rgrid">
+      <div class="panel">
+        <h3>Questions passed, of 61</h3>
+        <p class="sub">Stricter evaluator, version 2. Ranges cover repeated runs.</p>
+        <div class="bar"><div class="nm">qwen2.5:1.5b<small>local CPU · ~4 s</small></div><div class="track"><div class="fill" style="width:59%"></div></div><div class="v">35–37</div></div>
+        <div class="bar"><div class="nm">qwen2.5:3b<small>local CPU · ~13 s</small></div><div class="track"><div class="fill" style="width:84%"></div></div><div class="v">51–52</div></div>
+        <div class="bar"><div class="nm">qwen3.8-27b<small>Groq · ~2 s</small></div><div class="track"><div class="fill top" style="width:95%"></div></div><div class="v">58</div></div>
+        <p class="small">The 27B model's three misses: a question about a superseded version that is not searched (by design), a gifts section retrieval misses, and a two-policy question it refuses.</p>
+      </div>
+      <div class="panel">
+        <h3>Citations and retrieval</h3>
+        <p class="sub">Checked against reference evidence and 150 hand-labelled sentences.</p>
+        <div class="facts">
+          <div class="fact"><b>124 / 131</b><span>supported sentences cite the right passage (was 107 before the citation change), none cite a wrong one</span></div>
+          <div class="fact"><b>17 / 21</b><span>validation questions get every passage they need in the top 3</span></div>
+          <div class="fact"><b>0 / 61</b><span>questions refused by the egress guard on synthetic data, while private test documents are blocked</span></div>
+          <div class="fact bad"><b>≈ 16 %</b><span>of correct sentences were flagged by the sentence check, so its warnings are off</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.audit .agrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2.4vw,28px);margin-top:34px}
+@media(max-width:900px){.audit .agrid{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:14px;padding:22px;background:var(--bg)}
+.card .tag{display:inline-block;font-size:13px;font-weight:600;color:var(--deep);background:var(--mark);border-radius:999px;padding:2px 10px;margin-bottom:12px}
+.card.warn .tag{background:color-mix(in srgb,var(--coral) 22%,transparent);color:light-dark(#a3321f,#ffb3a6)}
+.card h3{font-size:19px;margin-bottom:8px}
+.card p{margin:0;color:var(--soft);font-size:15.5px}
+</style>
+<section class="band audit" id="audit">
+  <div class="in">
+    <p class="kicker">The audit</p>
+    <h2 class="h2">Before adding features, I checked whether the numbers could be trusted.</h2>
+    <p class="intro">A critical review of the whole system, including my own earlier conclusions. What it found, and what changed:</p>
+    <div class="agrid">
+      <article class="card warn"><span class="tag">Security</span><h3>A private-document leak path</h3><p>The hosted-model guard looked at a folder name, not at the data being sent. Now two layers check every passage's classification and source file, and the actual request text, before anything leaves. Demonstrated first, then fixed and tested against the real payload.</p></article>
+      <article class="card warn"><span class="tag">Evaluation</span><h3>A grader that was too kind</h3><p>"No, that is not allowed." passed six questions. A stricter evaluator with regression tests followed; re-scoring every saved run showed the old one had inflated scores by at most one question, so the model comparison held.</p></article>
+      <article class="card warn"><span class="tag">Answer checking</span><h3>Warnings that were mostly wrong</h3><p>Hand labels on 150 sentences showed the NLI check caught only 25–42 % of problem sentences and most of its warnings were false alarms. The warnings were switched off and citations moved to a rule that measured better.</p></article>
+      <article class="card"><span class="tag">Reproducibility</span><h3>Every run explains itself</h3><p>Each evaluation records the commit, uncommitted changes, evaluator version, index fingerprint, prompt, model, settings without secrets and library versions. Dependencies are pinned exactly.</p></article>
+      <article class="card"><span class="tag">Honesty</span><h3>History is kept, not rewritten</h3><p>The original question file is archived unchanged and fingerprinted; old and new scores are reported side by side. Validation questions that were looked at are called that, not a test set.</p></article>
+      <article class="card"><span class="tag">Engineering</span><h3>Tested and checked on every push</h3><p>362 fast tests plus integration tests, Ruff linting and formatting, CI on every push, and a written decision record for every significant change.</p></article>
+    </div>
+  </div>
+</section>
+
+<style>
+.two{background:var(--soft-bg)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,56px)}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.cols h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:16px}
+ol.road,ul.lim{margin:0;padding-left:1.2em}
+ol.road li,ul.lim li{margin-bottom:12px}
+ol.road li b,ul.lim li b{display:block}
+ol.road li span,ul.lim li span{color:var(--soft);font-size:15.5px}
+.now{display:inline-block;font-size:12.5px;font-weight:600;background:var(--lime);color:#0c2a22;border-radius:999px;padding:1px 9px;margin-left:6px;vertical-align:2px}
+</style>
+<section class="band two" id="roadmap">
+  <div class="in cols">
+    <div>
+      <h2>What comes next</h2>
+      <ol class="road">
+        <li><b>Oracle experiments <span class="now">in progress</span></b><span>Give the model the correct passages to separate retrieval errors from model errors.</span></li>
+        <li><b>A sealed test set</b><span>New documents with sub-clauses, tables, dated amendments and an injection attempt, labelled with written definitions first.</span></li>
+        <li><b>Better answer checking</b><span>Exact checks for numbers, durations and negation next to the NLI model.</span></li>
+        <li><b>Retrieval</b><span>Hybrid keyword and vector search, a re-ranker, versions chosen by effective date.</span></li>
+        <li><b>Enterprise basics, then a service</b><span>PDF and Word ingestion, access control, audit log; then an API, a web interface and Docker.</span></li>
+      </ol>
+    </div>
+    <div>
+      <h2>Known limits</h2>
+      <ul class="lim">
+        <li><b>Synthetic data only</b><span>Six short, clean documents. Real PDFs, tables and long sections are untested.</span></li>
+        <li><b>Validation questions have been seen</b><span>They check finished work; they are not an unseen test.</span></li>
+        <li><b>The sentence check is not reliable yet</b><span>It recognises repeated wording, not correct reasoning.</span></li>
+        <li><b>Free hosted tier</b><span>100 requests a day for the 27B model, and its answers are not perfectly repeatable.</span></li>
+        <li><b>Command line, single user</b><span>No API, access control or multi-user service yet.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+.foot{background:var(--deep);color:#d3e6df}
+.foot .in{display:flex;flex-wrap:wrap;gap:16px 32px;justify-content:space-between;align-items:center}
+.foot h2{color:#fff;font-size:clamp(24px,2.8vw,32px)}
+.foot p{margin:6px 0 0;max-width:60ch}
+.stack{font-size:14px;color:#9fc4b8;margin-top:10px}
+</style>
+<footer class="band foot">
+  <div class="in">
+    <div>
+      <h2>Built by Tushar Mandal</h2>
+      <p>Python 3.12, sentence-transformers, ChromaDB, Ollama, an OpenAI-compatible API (Groq), DeBERTa-v3 NLI, pytest, Ruff, GitHub Actions.</p>
+      <p class="stack">Documents and numbers on this page come from synthetic test data. No real company documents were used.</p>
+    </div>
+    <div class="cta">
+      <a class="btn main" href="https://github.com/dev-18-hackz/opsMind_AI">Code and README</a>
+      <a class="btn ghost" href="https://github.com/dev-18-hackz">@dev-18-hackz</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
