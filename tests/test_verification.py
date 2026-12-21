@@ -119,22 +119,23 @@ def test_confirmed_sentences_get_the_confirming_passage_as_citation():
     assert [c.verdict for c in answer.checks] == [Verdict.CONFIRMED, Verdict.CONFIRMED]
 
 
-def test_a_sentence_that_reuses_the_words_but_is_not_confirmed_gets_no_citation():
-    # Word overlap alone would cite S2 here ("20 days per year" are all in the passage).
+def test_citations_come_from_word_overlap_and_the_check_sets_only_the_status():
+    # Since 2026-12-21 the check no longer removes citations (measured: it dropped the right
+    # citation for 20 of 131 supported sentences). It still decides the status.
     answer = answer_with(
         "You receive 20 days. Joiners in July also get 20 days per year.",
         {("20 days", "receive 20"): (0.9, 0.0)},
     )
     assert answer.status is AnswerStatus.PARTLY_SUPPORTED
     assert answer.unsupported_sentences == ("Joiners in July also get 20 days per year.",)
-    assert "[S2]" not in answer.text.split(". ")[1]
+    assert answer.text.split(". ")[1].endswith("[S2].")
 
 
 def test_a_contradicted_sentence_makes_the_whole_answer_contradicted():
     answer = answer_with("Yes, you get the full 20 days.", {("20 days", "full 20"): (0.05, 0.9)})
     assert answer.status is AnswerStatus.CONTRADICTED
     assert answer.contradicted_sentences == ("Yes, you get the full 20 days.",)
-    assert answer.cited_labels == ()
+    assert answer.unsupported_sentences == ("Yes, you get the full 20 days.",)
 
 
 def test_nothing_confirmed_is_unsupported_and_refusals_are_not_checked():

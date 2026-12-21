@@ -233,8 +233,12 @@ def cite_by_opsmind(
 ) -> Answer:
     """opsmind_cites style: attach the best-supporting source to each sentence.
 
-    With a ``verifier`` the meaning check decides: a sentence is cited only if a
-    passage entails it. Without one, word overlap decides (the earlier behaviour).
+    Citations come from word overlap: each sentence gets the passage that shares most of its
+    content words (at least half). With a ``verifier`` the meaning check also runs and sets
+    the status and the list of sentences it could not confirm, but it no longer decides the
+    citations: measured on 150 hand-labelled sentences (2026-12-21), citing only confirmed
+    sentences gave the right passage for 107 of 131 supported sentences, a wrong one for 4 and
+    none for 20; word overlap gave the right one for 124, a wrong one for none, none for 7.
     """
     raw = generation.text
     checks: tuple[SentenceCheck, ...] = ()
@@ -249,20 +253,20 @@ def cite_by_opsmind(
         )
     else:
         sentences = attribute(raw, [(s.label, passage_text(s)) for s in sources])
+        text = render(sentences)
+        labels = tuple(dict.fromkeys(s.label for s in sentences if s.label))
         if verifier is not None:
             to_check = [s.text for s in sentences if needs_check(s.text)]
             checks = check_sentences(to_check, [as_passage(s) for s in sources], verifier)
-            confirmed = {c.sentence: c.label for c in checks if c.verdict is Verdict.CONFIRMED}
-            sentences = [
-                replace(s, label=confirmed.get(s.text), needs_source=needs_check(s.text))
-                for s in sentences
-            ]
-        text = render(sentences)
-        labels = tuple(dict.fromkeys(s.label for s in sentences if s.label))
-        unsupported = tuple(s.text for s in sentences if s.needs_source and s.label is None)
+            confirmed = {c.sentence for c in checks if c.verdict is Verdict.CONFIRMED}
+            unsupported = tuple(c.sentence for c in checks if c.sentence not in confirmed)
+            any_support = bool(confirmed)
+        else:
+            unsupported = tuple(s.text for s in sentences if s.needs_source and s.label is None)
+            any_support = bool(labels)
         if any(c.verdict is Verdict.CONTRADICTED for c in checks):
             status = AnswerStatus.CONTRADICTED
-        elif not labels:
+        elif not any_support:
             status = AnswerStatus.UNSUPPORTED
         elif unsupported:
             status = AnswerStatus.PARTLY_SUPPORTED

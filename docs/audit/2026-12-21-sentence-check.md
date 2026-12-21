@@ -56,13 +56,39 @@ allows it).
 
 So the check judges whether a sentence repeats a passage, not whether it reasons correctly
 from it, and most real errors are reasoning errors. A related open issue: OpsMind adds a
-citation to every confirmed sentence, so the wrong gift-card reason is shown with [S1].
+citation to every confirmed sentence, so the wrong gift-card reason is shown with [S1]
+(still true after the citation change below: a citation shows where the words come from,
+not that the reasoning is right).
+
+## Citations: back to word overlap (same day)
+
+Seen on the PC with Groq (trv-003): the correct main sentence had no citation (the check did
+not confirm it) and "this requires approval from the head of department" was cited to the
+travel-approval passage instead of the flights passage. Citations were attached only to
+sentences the check confirmed, using the passage with the highest entailment.
+
+Measured on the 150 labelled sentences, against the question's reference evidence (a
+citation is right when it names a passage that holds the answer; an approximation, since a
+sentence can be true and off-topic). Of the 131 sentences labelled backed (Claude):
+
+| Citation rule | Right passage | Wrong passage | No citation | Sentences not backed but cited (of 19) |
+| --- | --- | --- | --- | --- |
+| Only confirmed sentences, best entailment (Step 30 to 2026-12-20) | 107 | 4 | 20 | 11 |
+| Best entailment, always | 121 | 10 | 0 | 19 |
+| **Word overlap at least 0.5 (adopted)** | **124** | **0** | **7** | **15** |
+| Confirmed, else word overlap | 124 | 4 | 3 | 17 |
+| Best entailment, if word overlap at least 0.5 | 115 | 9 | 7 | 15 |
+
+Word overlap was better on both splits (development 81 vs 65 right, 0 vs 3 wrong;
+validation 43 vs 42, 0 vs 1). The cost: 4 more citations on sentences the passages do not
+back (wrong reasoning in the passage's words gets a citation under both rules). The check
+still runs and still sets the status and the "not confirmed" list. trv-003 now gets [S1] on
+both sentences.
 
 ## Not done
 
 - Option 4 (exact checks for numbers, durations and negation next to the NLI model) would
   target most false alarms above and two misses (trv-004); larger work, not started.
-- Whether citations should be attached when the check is unreliable.
 
 ## Reproduce
 

@@ -3,10 +3,33 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-21 — Answer model Groq on the PC; citations back to word overlap
+
+- Tushar switched the PC to Groq (`OPSMIND_ANSWER_BACKEND=openai_compatible` in `.env`).
+  Seen on the PC: start-up line "0 indexed passage(s) are not cleared"; a repeated question
+  came from the answer cache (0.19 s); trv-003 answered correctly in 0.7 s.
+- That answer showed a citation problem: the main sentence uncited, the approval sentence
+  cited to the travel-approval passage instead of flights. Citations came only from the
+  meaning check (confirmed sentences, best entailment).
+- Measured on the 150 labelled sentences against reference evidence: of 131 backed
+  sentences, the old rule cited the right passage for 107, a wrong one for 4, none for 20;
+  word overlap (at least half the content words) for 124, 0 and 7. Better on both splits.
+  Cost: 15 instead of 11 of the 19 unbacked sentences get a citation.
+- Changed: `cite_by_opsmind` cites by word overlap; the check still sets the status and the
+  not-confirmed list. Sandbox: `ruff` clean, `pytest` 362 passed (2 tests rewritten for the
+  new rule), `pytest -m integration` 9 passed. Details in
+  `docs/audit/2026-12-21-sentence-check.md`.
+
 ## 2026-12-21 — Sentence-check warnings off by default; two cheap fixes tested and rejected
 
 Record: `docs/audit/2026-12-21-sentence-check.md`. Sandbox: `ruff` clean, `pytest` 362
-passed (4 new), `pytest -m integration` 9 passed. Not yet on the PC.
+passed (4 new), `pytest -m integration` 9 passed.
+
+Verified on the PC (Tushar's output, 2026-12-21): `ruff` clean, `pytest` 362 passed,
+`pytest -m integration` 9 passed, `pytest -m hosted` 1 passed (Groq key and model work);
+`opsmind ask` shows the neutral status line and no warnings. Commit `c9c1d6c`, pushed.
+Both asks ran on qwen2.5:1.5b (Ollama), as `.env` still selects; the first took 81.7 s
+(model load 38.9 s, cold), the second 3.5 s.
 
 - New setting `OPSMIND_SHOW_CHECK_WARNINGS`, default false: `ask` and `chat` hide the
   "! Not confirmed" / "!! Contradicts" lines and show one neutral status for checked answers

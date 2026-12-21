@@ -51,7 +51,9 @@ What `opsmind eval` reports:
   the sentence's content words appear in it. This catches citing an unrelated passage, not every
   subtle error. With `answer_style = opsmind_cites` (the default) OpsMind attaches citations by
   this same rule, so they always count as supported; there, **sentences without a citation** are
-  the sentences no passage supports, and that is the number to watch.
+  the sentences no passage supports, and that is the number to watch. (From Step 30 until
+  2026-12-20 the meaning check decided the citations instead, so runs from that period cite
+  fewer sentences; since 2026-12-21 word overlap decides again.)
 - **Retrieval**: whether an expected section was the first passage, or among those given, and
   (version 2) whether **all** needed sections were among them. The first two count a question as found
   when any one needed section is there; only the third shows a half-retrieved answer.
