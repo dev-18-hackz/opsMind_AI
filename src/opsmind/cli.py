@@ -35,6 +35,13 @@ STATUS_NOTES = {
     "cut_off": "WARNING: the answer hit the length limit and may be incomplete",
 }
 INDENT = "    "
+# Statuses that come from the sentence check. With its warnings off they are all shown as one
+# neutral line, because "every sentence is confirmed" is also the check's claim.
+CHECKED_STATUSES = {"answered", "partly_supported", "unsupported", "contradicted"}
+CHECK_OFF_NOTE = (
+    "answered (compare it with the policy text shown; the automatic sentence check's "
+    "warnings are off, see OPSMIND_SHOW_CHECK_WARNINGS)"
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -146,7 +153,7 @@ def run_ask(settings: Settings, question: str, top_k: int) -> int:
         return 1
     service, generator = loaded
     try:
-        ask_and_print(service, question)
+        ask_and_print(service, question, show_check_warnings=settings.show_check_warnings)
     finally:
         generator.close()
     return 0
@@ -174,7 +181,12 @@ def run_chat(settings: Settings, top_k: int, read_line: Callable[[str], str] = i
             if question.lower() in {"", "exit", "quit"}:
                 break
             try:
-                ask_and_print(service, question, echo_question=False)
+                ask_and_print(
+                    service,
+                    question,
+                    echo_question=False,
+                    show_check_warnings=settings.show_check_warnings,
+                )
             except (ValueError, GenerationError) as error:
                 print(f"Error: {error}", file=sys.stderr)
     finally:
@@ -583,7 +595,9 @@ def load_answer_service(settings: Settings, top_k: int, *, use_cache: bool = Tru
     return service, generator
 
 
-def ask_and_print(service, question: str, *, echo_question: bool = True) -> None:
+def ask_and_print(
+    service, question: str, *, echo_question: bool = True, show_check_warnings: bool = False
+) -> None:
     """Answer one question: show the best passages at once, then the answer as it is written."""
     started = perf_counter()
     first_text_at: list[float] = []
@@ -614,15 +628,21 @@ def ask_and_print(service, question: str, *, echo_question: bool = True) -> None
         print("With sources added by OpsMind:")
         print(textwrap.indent(answer.text, INDENT))
         print()
-    contradicted = set(answer.contradicted_sentences)
-    for sentence in answer.unsupported_sentences:
-        if sentence in contradicted:
-            print(f"{INDENT}!! Contradicts the policy text: {sentence}")
-        else:
-            print(f"{INDENT}! Not confirmed by the passages, check it: {sentence}")
-    if answer.unsupported_sentences:
-        print()
-    print(f"Status: {answer.status.value} ({STATUS_NOTES[answer.status.value]})")
+    status = answer.status.value
+    if show_check_warnings:
+        contradicted = set(answer.contradicted_sentences)
+        for sentence in answer.unsupported_sentences:
+            if sentence in contradicted:
+                print(f"{INDENT}!! Contradicts the policy text: {sentence}")
+            else:
+                print(f"{INDENT}! Not confirmed by the passages, check it: {sentence}")
+        if answer.unsupported_sentences:
+            print()
+        print(f"Status: {status} ({STATUS_NOTES[status]})")
+    elif status in CHECKED_STATUSES:
+        print(f"Status: {CHECK_OFF_NOTE}")
+    else:
+        print(f"Status: {status} ({STATUS_NOTES[status]})")
     g = answer.generation
     if g is not None and answer.from_cache:
         print(

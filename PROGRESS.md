@@ -3,6 +3,24 @@
 What changed and what was verified, newest first. Each entry records only
 results confirmed by command output.
 
+## 2026-12-21 — Sentence-check warnings off by default; two cheap fixes tested and rejected
+
+Record: `docs/audit/2026-12-21-sentence-check.md`. Sandbox: `ruff` clean, `pytest` 362
+passed (4 new), `pytest -m integration` 9 passed. Not yet on the PC.
+
+- New setting `OPSMIND_SHOW_CHECK_WARNINGS`, default false: `ask` and `chat` hide the
+  "! Not confirmed" / "!! Contradicts" lines and show one neutral status for checked answers
+  (no "every sentence is confirmed" either). The check still runs and evals still record it.
+- Tested on the 150 labelled sentences, chosen on development (89), checked on validation
+  (61); the recomputed check reproduces all 150 logged verdicts. Only the most similar
+  passage may contradict: same warnings, and on development it demoted the one real
+  "contradicts". Sentence plus a neighbouring sentence: development warnings 17 -> 13, still
+  only 2 right (Claude's labels); validation 11 -> 9, one real warning lost. Neither adopted.
+- What the check gets wrong: false alarms are mostly rules applied to the asker's facts and
+  negation/paraphrase; misses are wrong reasoning in the passage's own words (the gift card
+  "because the maximum is EUR 50" is confirmed and cited). Open: citations on such sentences.
+- Scripts: `evals/analysis/check_variants_pairs.py`, `check_variants_compare.py`.
+
 ## 2026-12-11 — Meaning check measured against hand labels (audit §4-E)
 
 Tushar's decision: his first labels are final. He judged "true" as "true and right for

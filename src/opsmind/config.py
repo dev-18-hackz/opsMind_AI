@@ -109,6 +109,14 @@ class Settings(BaseSettings):
         default=True,
         description="Check each answer sentence against the passages with an NLI model.",
     )
+    show_check_warnings: bool = Field(
+        default=False,
+        description=(
+            "Show the sentence check's warnings (not confirmed / contradicts) in ask and chat. "
+            "Off since 2026-12-21: measured against hand labels, most of its warnings were "
+            "false alarms. The check still runs and every eval still records its verdicts."
+        ),
+    )
     answer_cache: bool = Field(
         default=True, description="Reuse saved answers to questions asked before."
     )

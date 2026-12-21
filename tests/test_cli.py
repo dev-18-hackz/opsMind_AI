@@ -1,9 +1,12 @@
+import dataclasses
 from pathlib import Path
 
 import pytest
 
 from opsmind import cli
-from opsmind.config import get_settings
+from opsmind.config import Settings, get_settings
+from opsmind.generation.answer import AnswerStatus
+from opsmind.generation.verification import SentenceCheck, Verdict
 
 SAMPLE_DIR = Path(__file__).resolve().parents[1] / "data" / "sample"
 
@@ -259,3 +262,47 @@ def test_the_hosted_backend_is_chosen_from_settings_and_refuses_private_document
     private = hosted.model_copy(update={"documents_dir": tmp_path / "data" / "private"})
     with pytest.raises(GenerationError, match="Refusing to send passages"):
         cli.make_generator(private, PayloadGuard.unchecked("constructor test"))
+
+
+class ContradictedAnswerService(FakeAnswerService):
+    """The sentence check called the answer's sentence a contradiction."""
+
+    def answer(self, question, *, on_text=None, on_evidence=None):
+        plain = super().answer(question, on_text=on_text, on_evidence=on_evidence)
+        return dataclasses.replace(
+            plain,
+            status=AnswerStatus.CONTRADICTED,
+            unsupported_sentences=("Twenty days.",),
+            checks=(SentenceCheck("Twenty days.", Verdict.CONTRADICTED, "S1", 0.01, 0.97),),
+        )
+
+
+def test_check_warnings_are_hidden_by_default(capsys):
+    cli.ask_and_print(ContradictedAnswerService(), "How many days?")
+    output = capsys.readouterr().out
+    assert "Contradicts the policy text" not in output
+    assert "WARNING:" not in output
+    assert "confirmed by a passage" not in output  # the check's claim is not made either
+    assert "Status: answered (compare it with the policy text shown" in output
+
+
+def test_check_warnings_are_shown_when_switched_on(capsys):
+    cli.ask_and_print(ContradictedAnswerService(), "How many days?", show_check_warnings=True)
+    output = capsys.readouterr().out
+    assert "!! Contradicts the policy text: Twenty days." in output
+    assert "Status: contradicted (WARNING: a sentence contradicts the policy text" in output
+
+
+def test_statuses_that_do_not_come_from_the_check_are_always_shown(capsys):
+    class Refusal(FakeAnswerService):
+        def answer(self, question, *, on_text=None, on_evidence=None):
+            plain = super().answer(question, on_text=on_text, on_evidence=on_evidence)
+            return dataclasses.replace(plain, status=AnswerStatus.CUT_OFF)
+
+    cli.ask_and_print(Refusal(), "How many days?")
+    assert "Status: cut_off (WARNING: the answer hit the length limit" in capsys.readouterr().out
+
+
+def test_the_setting_defaults_to_off(monkeypatch):
+    monkeypatch.delenv("OPSMIND_SHOW_CHECK_WARNINGS", raising=False)
+    assert Settings(_env_file=None).show_check_warnings is False
