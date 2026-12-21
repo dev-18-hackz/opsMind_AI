@@ -124,9 +124,9 @@ the model comparison above holds.
 
 | Measure | Result |
 | --- | --- |
-| Problem sentences the check caught | 25–42 % (depending on the label definition) |
-| Fine sentences it flagged anyway | about 16 % |
-| Its warnings that were right | 25–43 % |
+| Problem sentences the check caught (recall) | 25–42 % (depending on the label definition) |
+| Fine sentences it flagged anyway (false-positive rate) | about 16 % |
+| Its warnings that were right (precision) | 25–43 % |
 
 Conclusion: the check recognises when a sentence repeats a passage, not whether its
 reasoning is right, so its warnings are off by default. Choosing citations by word overlap
@@ -151,9 +151,9 @@ with no wrong ones.
 - **Measurement tools**: a hand-labelling page and scoring scripts for the sentence check
   (confusion matrix, 95 % intervals, agreement between labellers); oracle experiments that
   separate retrieval errors from model errors.
-- **Engineering**: 362 fast tests plus integration tests, Ruff linting and formatting, a
-  GitHub Actions workflow that runs them on every push, exact dependency versions in `constraints.txt`, decision records for every
-  significant change.
+- **Engineering**: Ruff linting and formatting and 362 fast tests, run by a GitHub Actions
+  workflow on every push; integration tests with the real models run locally; exact
+  dependency versions in `constraints.txt`; a decision record for every significant change.
 
 ## Quick start
 

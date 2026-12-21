@@ -66,7 +66,7 @@ a{color:inherit}
   <div class="hgrid">
     <div>
       <h1>Policy answers with traceable citations.</h1>
-      <p class="lede">OpsMind answers questions about company policy documents and cites a source passage for each sentence, so every claim can be traced back to the policy text. It is built to be measured and audited: every change is scored on a fixed question set, and a two-layer guard is designed to keep private documents away from hosted models.</p>
+      <p class="lede">OpsMind answers questions about company policy documents and cites a source passage for each sentence, so its evidence is easy to inspect. It is built to be measured and audited: every change is scored on a fixed question set, and a two-layer guard is designed to keep private documents away from hosted models.</p>
       <div class="cta">
         <a class="btn main" href="https://github.com/dev-18-hackz/opsMind_AI">View the code</a>
         <a class="btn ghost" href="#results">See the numbers</a>
@@ -156,7 +156,7 @@ a{color:inherit}
           <div class="fact"><b>124 / 131</b><span>supported sentences cite a passage that holds the answer, judged against reference evidence (107 before the citation change)</span></div>
           <div class="fact"><b>17 / 21</b><span>validation questions retrieved every required passage within the top three results</span></div>
           <div class="fact"><b>0 / 61</b><span>evaluation questions blocked by the egress guard on synthetic data; blocking of private documents was tested separately</span></div>
-          <div class="fact bad"><b>≈ 16 %</b><span>of correct sentences were flagged by the sentence check (150 hand-labelled sentences), so its warnings are off</span></div>
+          <div class="fact bad"><b>≈ 16 %</b><span>of correct sentences were flagged by the sentence check, and most of its warnings were wrong (150 hand-labelled sentences), so its warnings are off</span></div>
         </div>
       </div>
     </div>
@@ -180,10 +180,10 @@ a{color:inherit}
     <div class="agrid">
       <article class="card warn"><span class="tag">Security</span><h3>A private-document leak path</h3><p>The hosted-model guard looked at a folder name, not at the data being sent. Now two layers check every passage's classification and source file, and the actual request text, before a request is sent to a hosted model. Demonstrated first, then fixed and tested against the real request payload.</p></article>
       <article class="card warn"><span class="tag">Evaluation</span><h3>An evaluator that was too permissive</h3><p>"No, that is not allowed." passed six questions. A stricter evaluator with regression tests followed; re-scoring every saved run showed the old one had inflated scores by at most one question, so the model comparison held.</p></article>
-      <article class="card warn"><span class="tag">Answer checking</span><h3>Low-precision warnings</h3><p>Hand labels on 150 sentences showed the NLI check caught only 25–42 % of problem sentences and most of its warnings were false alarms. The warnings were switched off and citations moved to a rule that measured better.</p></article>
+      <article class="card warn"><span class="tag">Answer checking</span><h3>Unreliable warnings</h3><p>Hand labels on 150 sentences showed the NLI check caught only 25–42 % of problem sentences (recall), and only 25–43 % of its warnings were right (precision). The warnings were switched off, and citations now go to the passage sharing most of each sentence's words instead of only to sentences the check confirmed.</p></article>
       <article class="card"><span class="tag">Reproducibility</span><h3>Every run explains itself</h3><p>Each evaluation records the commit, uncommitted changes, evaluator version, index fingerprint, prompt, model, settings without secrets and library versions. Dependencies are pinned exactly.</p></article>
       <article class="card"><span class="tag">Honesty</span><h3>Old results are archived, not overwritten</h3><p>The original question file is archived unchanged and fingerprinted, and runs keep their recorded metadata; old and new scores are reported side by side. Validation questions that were looked at are called that, not a test set.</p></article>
-      <article class="card"><span class="tag">Engineering</span><h3>Tests and lint in CI</h3><p>362 fast tests plus integration tests, Ruff linting and formatting, a GitHub Actions workflow that runs them on every push, and a written decision record for every significant change.</p></article>
+      <article class="card"><span class="tag">Engineering</span><h3>Tests and lint in CI</h3><p>A GitHub Actions workflow runs Ruff and the 362 fast tests on every push; integration tests with the real models run locally. Every significant change has a written decision record.</p></article>
     </div>
   </div>
 </section>
