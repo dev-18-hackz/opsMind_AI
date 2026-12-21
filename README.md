@@ -1,7 +1,7 @@
 # OpsMind
 
-**Ask questions about company policy documents and get short answers that show the exact
-policy text they come from.**
+**Ask questions about company policy documents and get short answers with a cited source
+passage for each sentence.**
 
 OpsMind is a retrieval-augmented generation (RAG) assistant. It finds the passages of a
 policy library that answer a question, shows them first, asks a language model to answer
@@ -11,7 +11,7 @@ in testing).
 
 The project is built as a measured, auditable system rather than a demo: every change is
 judged on a fixed question set, every evaluation run records exactly what produced it, and
-private documents are blocked from leaving the machine by design.
+a two-layer guard is designed to keep private documents away from hosted models.
 
 Project page: <https://dev-18-hackz.github.io/opsMind_AI/>
 
@@ -75,11 +75,14 @@ flowchart LR
 3. **Egress guard.** Before a passage goes to a model outside the machine, OpsMind re-reads
    its source file and checks its classification and fingerprint, and a second layer scans
    the outgoing request for text from any passage that is not cleared. Unclassified or
-   private text never leaves (see the [security record](docs/security/2026-12-09-egress-guard.md)).
-4. **Answering.** The model is told to answer only from the passages and to say so when they
-   do not answer the question. Decoding settings are explicit (temperature 0, fixed seed).
+   private passages are blocked from hosted models (see the
+   [security record](docs/security/2026-12-09-egress-guard.md)).
+4. **Answering.** The model is instructed to answer only from the passages and to say so when
+   they do not answer the question; it can still go beyond them, which is why answers are
+   evaluated. Decoding settings are explicit (temperature 0, fixed seed).
 5. **Citations.** OpsMind, not the model, attaches the citation: each sentence gets the
-   passage that shares most of its content words.
+   passage that shares most of its content words. A citation shows where the wording comes
+   from; it does not prove the reasoning is right.
 6. **Sentence check.** A natural-language-inference model (DeBERTa-v3) checks each sentence
    against the passages. Its verdicts are recorded in every evaluation; its warnings are
    hidden from users for now because measurement showed most of them were false alarms.
@@ -90,7 +93,7 @@ flowchart LR
 
 All numbers below were measured on synthetic data: 6 policy documents and 61 questions
 (37 development, 24 validation, 10 that must be refused). They describe this question set,
-not real-world accuracy.
+not real-world accuracy, and the validation questions were seen during development.
 
 ### Answer accuracy
 
@@ -103,7 +106,7 @@ stricter evaluator version 2:
 | qwen2.5:3b | Ollama, office CPU | 51–52 / 61 | ~12–14 s |
 | qwen/qwen3.8-27b | Groq (hosted) | **58 / 61** | ~1–3 s |
 
-The three remaining 27B failures: one question needs a superseded document version that is
+Three failures observed in the 27B runs: one question needs a superseded document version that is
 not searched (by design), one is a retrieval miss (the gifts section is not found), and one is
 a two-policy question the model refuses although both passages are present.
 
@@ -148,8 +151,8 @@ with no wrong ones.
 - **Measurement tools**: a hand-labelling page and scoring scripts for the sentence check
   (confusion matrix, 95 % intervals, agreement between labellers); oracle experiments that
   separate retrieval errors from model errors.
-- **Engineering**: 362 fast tests plus integration tests, Ruff linting and formatting, CI on
-  every push, exact dependency versions in `constraints.txt`, decision records for every
+- **Engineering**: 362 fast tests plus integration tests, Ruff linting and formatting, a
+  GitHub Actions workflow that runs them on every push, exact dependency versions in `constraints.txt`, decision records for every
   significant change.
 
 ## Quick start
@@ -239,7 +242,8 @@ constraints.txt        exact dependency versions
 - **Synthetic data only.** Six short, cleanly structured documents. Behaviour on real PDFs,
   tables and long sections is untested.
 - **The validation questions have been seen.** They were read while developing, so they are
-  a check of finished work, not an unseen test. A sealed test set is planned.
+  a check of finished work, not an unseen test. An independently held-out test set is
+  planned.
 - **The sentence check is unreliable** (see above) and stays hidden until a better version
   measures well.
 - **Hosted free tier.** Groq's free tier currently allows 100 requests a day for the 27B
@@ -252,10 +256,10 @@ In the order planned:
 
 1. **Oracle experiments** (in progress): give the model the correct passages to measure how
    much error comes from retrieval versus the model.
-2. **A sealed test set**: new documents with sub-clauses, tables, amendments with effective
-   dates and an embedded prompt-injection attempt, written and labelled with written
-   definitions before anyone looks at results.
-3. **Better answer checking**: exact checks for numbers, durations and negation alongside the
+2. **An independently held-out test set**: new documents with sub-clauses, tables,
+   amendments with effective dates and an embedded prompt-injection attempt, labelled with
+   written definitions first and kept unseen during development and model selection.
+3. **More reliable answer verification**: exact checks for numbers, durations and negation alongside the
    NLI model, judged on the labelled sentences.
 4. **Retrieval**: hybrid keyword and vector search, a re-ranker, and version applicability
    by effective date.

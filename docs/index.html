@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpsMind: policy answers with sources</title>
-<meta name="description" content="OpsMind is a retrieval-augmented assistant that answers questions about company policy documents and cites the exact policy text behind every sentence. Built and measured as an auditable system.">
+<meta name="description" content="OpsMind is a retrieval-augmented assistant that answers questions about company policy documents with a cited source passage for each sentence. Built to be measured and audited.">
 <meta property="og:title" content="OpsMind: policy answers with sources">
-<meta property="og:description" content="A RAG assistant for policy documents, built to be measured: versioned evaluation, an egress guard for private documents, and honest numbers.">
+<meta property="og:description" content="A RAG assistant for policy documents, built to be measured: versioned evaluation, a guard designed to keep private documents away from hosted models, and numbers with their conditions.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -65,8 +65,8 @@ a{color:inherit}
   </nav>
   <div class="hgrid">
     <div>
-      <h1>Policy answers you can check, line by line.</h1>
-      <p class="lede">OpsMind answers questions about company policy documents and cites the exact policy text behind every sentence. It is built as a measured, auditable system: every change is scored on a fixed question set, and private documents cannot leave the machine.</p>
+      <h1>Policy answers with traceable citations.</h1>
+      <p class="lede">OpsMind answers questions about company policy documents and cites a source passage for each sentence, so every claim can be traced back to the policy text. It is built to be measured and audited: every change is scored on a fixed question set, and a two-layer guard is designed to keep private documents away from hosted models.</p>
       <div class="cta">
         <a class="btn main" href="https://github.com/dev-18-hackz/opsMind_AI">View the code</a>
         <a class="btn ghost" href="#results">See the numbers</a>
@@ -86,7 +86,7 @@ a{color:inherit}
 
 <style>
 .kicker{color:var(--soft);font-weight:600;font-size:15px;margin:0 0 8px}
-.h2{font-size:clamp(28px,3.4vw,42px);max-width:22ch}
+.h2{font-size:clamp(28px,3.4vw,42px);max-width:28ch}
 .intro{color:var(--soft);max-width:68ch;margin:14px 0 0}
 .line{position:relative;margin-top:44px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
 .line::before{content:"";position:absolute;left:3%;right:3%;top:22px;height:6px;border-radius:3px;background:var(--deep)}
@@ -102,14 +102,14 @@ a{color:inherit}
   <div class="in">
     <p class="kicker">How it works</p>
     <h2 class="h2">From a question to a cited answer in seven stops.</h2>
-    <p class="intro">Retrieval-augmented generation: find the passages that answer the question, show them, and let a language model answer from those passages only. OpsMind, not the model, decides which passage each sentence cites.</p>
+    <p class="intro">Retrieval-augmented generation: find the passages that answer the question, show them, and instruct a language model to answer only from them. A model can still go beyond its passages, which is why every change is evaluated. OpsMind, not the model, attaches the citations.</p>
     <div class="line">
       <div class="stop"><div class="dot">1</div><div><h3>Index</h3><p>Documents split by section with exact offsets, version and classification per chunk.</p></div></div>
       <div class="stop"><div class="dot">2</div><div><h3>Search</h3><p>Pinned MiniLM embeddings in ChromaDB; top 3 passages.</p></div></div>
       <div class="stop"><div class="dot">3</div><div><h3>Show</h3><p>Passages appear before the model writes a word.</p></div></div>
-      <div class="stop guard"><div class="dot">4</div><div><h3>Guard</h3><p>Private or unclassified text never reaches a hosted model.</p></div></div>
+      <div class="stop guard"><div class="dot">4</div><div><h3>Guard</h3><p>Designed to block private or unclassified text from hosted models.</p></div></div>
       <div class="stop"><div class="dot">5</div><div><h3>Answer</h3><p>Ollama locally or Groq hosted; temperature 0, fixed seed.</p></div></div>
-      <div class="stop"><div class="dot">6</div><div><h3>Cite</h3><p>Each sentence gets the passage that shares its words.</p></div></div>
+      <div class="stop"><div class="dot">6</div><div><h3>Cite</h3><p>Each sentence cites the passage sharing most of its words: its source, not proof of its reasoning.</p></div></div>
       <div class="stop"><div class="dot">7</div><div><h3>Check</h3><p>An NLI model scores each sentence; recorded in every evaluation.</p></div></div>
     </div>
   </div>
@@ -138,8 +138,8 @@ a{color:inherit}
 <section class="band res" id="results">
   <div class="in">
     <p class="kicker">Results so far</p>
-    <h2 class="h2">The bigger model answers 58 of 61 questions, in about two seconds.</h2>
-    <p class="intro">Measured on 6 synthetic policy documents and 61 questions: 37 for development, 24 for validation, 10 that must be refused. A pass needs the right behaviour, every required fact and no forbidden claim.</p>
+    <h2 class="h2">In a synthetic evaluation, the 27B model passed 58 of 61 questions in about two seconds.</h2>
+    <p class="intro">Measured on 6 synthetic policy documents and 61 questions: 37 for development, 24 for validation, 10 that must be refused. A question passes when it meets its defined answer requirements and contains no prohibited claim; the rules are word patterns, so they catch the kinds of wrong answer they were written for. The validation questions were seen during development, so these are not unseen-test results.</p>
     <div class="rgrid">
       <div class="panel">
         <h3>Questions passed, of 61</h3>
@@ -147,16 +147,16 @@ a{color:inherit}
         <div class="bar"><div class="nm">qwen2.5:1.5b<small>local CPU · ~4 s</small></div><div class="track"><div class="fill" style="width:59%"></div></div><div class="v">35–37</div></div>
         <div class="bar"><div class="nm">qwen2.5:3b<small>local CPU · ~13 s</small></div><div class="track"><div class="fill" style="width:84%"></div></div><div class="v">51–52</div></div>
         <div class="bar"><div class="nm">qwen3.8-27b<small>Groq · ~2 s</small></div><div class="track"><div class="fill top" style="width:95%"></div></div><div class="v">58</div></div>
-        <p class="small">The 27B model's three misses: a question about a superseded version that is not searched (by design), a gifts section retrieval misses, and a two-policy question it refuses.</p>
+        <p class="small">Three failures observed in these runs: a question about a superseded version that is not searched (by design), a gifts section retrieval misses, and a two-policy question it refuses.</p>
       </div>
       <div class="panel">
         <h3>Citations and retrieval</h3>
         <p class="sub">Checked against reference evidence and 150 hand-labelled sentences.</p>
         <div class="facts">
-          <div class="fact"><b>124 / 131</b><span>supported sentences cite the right passage (was 107 before the citation change), none cite a wrong one</span></div>
-          <div class="fact"><b>17 / 21</b><span>validation questions get every passage they need in the top 3</span></div>
-          <div class="fact"><b>0 / 61</b><span>questions refused by the egress guard on synthetic data, while private test documents are blocked</span></div>
-          <div class="fact bad"><b>≈ 16 %</b><span>of correct sentences were flagged by the sentence check, so its warnings are off</span></div>
+          <div class="fact"><b>124 / 131</b><span>supported sentences cite a passage that holds the answer, judged against reference evidence (107 before the citation change)</span></div>
+          <div class="fact"><b>17 / 21</b><span>validation questions retrieved every required passage within the top three results</span></div>
+          <div class="fact"><b>0 / 61</b><span>evaluation questions blocked by the egress guard on synthetic data; blocking of private documents was tested separately</span></div>
+          <div class="fact bad"><b>≈ 16 %</b><span>of correct sentences were flagged by the sentence check (150 hand-labelled sentences), so its warnings are off</span></div>
         </div>
       </div>
     </div>
@@ -178,12 +178,12 @@ a{color:inherit}
     <h2 class="h2">Before adding features, I checked whether the numbers could be trusted.</h2>
     <p class="intro">A critical review of the whole system, including my own earlier conclusions. What it found, and what changed:</p>
     <div class="agrid">
-      <article class="card warn"><span class="tag">Security</span><h3>A private-document leak path</h3><p>The hosted-model guard looked at a folder name, not at the data being sent. Now two layers check every passage's classification and source file, and the actual request text, before anything leaves. Demonstrated first, then fixed and tested against the real payload.</p></article>
-      <article class="card warn"><span class="tag">Evaluation</span><h3>A grader that was too kind</h3><p>"No, that is not allowed." passed six questions. A stricter evaluator with regression tests followed; re-scoring every saved run showed the old one had inflated scores by at most one question, so the model comparison held.</p></article>
-      <article class="card warn"><span class="tag">Answer checking</span><h3>Warnings that were mostly wrong</h3><p>Hand labels on 150 sentences showed the NLI check caught only 25–42 % of problem sentences and most of its warnings were false alarms. The warnings were switched off and citations moved to a rule that measured better.</p></article>
+      <article class="card warn"><span class="tag">Security</span><h3>A private-document leak path</h3><p>The hosted-model guard looked at a folder name, not at the data being sent. Now two layers check every passage's classification and source file, and the actual request text, before a request is sent to a hosted model. Demonstrated first, then fixed and tested against the real request payload.</p></article>
+      <article class="card warn"><span class="tag">Evaluation</span><h3>An evaluator that was too permissive</h3><p>"No, that is not allowed." passed six questions. A stricter evaluator with regression tests followed; re-scoring every saved run showed the old one had inflated scores by at most one question, so the model comparison held.</p></article>
+      <article class="card warn"><span class="tag">Answer checking</span><h3>Low-precision warnings</h3><p>Hand labels on 150 sentences showed the NLI check caught only 25–42 % of problem sentences and most of its warnings were false alarms. The warnings were switched off and citations moved to a rule that measured better.</p></article>
       <article class="card"><span class="tag">Reproducibility</span><h3>Every run explains itself</h3><p>Each evaluation records the commit, uncommitted changes, evaluator version, index fingerprint, prompt, model, settings without secrets and library versions. Dependencies are pinned exactly.</p></article>
-      <article class="card"><span class="tag">Honesty</span><h3>History is kept, not rewritten</h3><p>The original question file is archived unchanged and fingerprinted; old and new scores are reported side by side. Validation questions that were looked at are called that, not a test set.</p></article>
-      <article class="card"><span class="tag">Engineering</span><h3>Tested and checked on every push</h3><p>362 fast tests plus integration tests, Ruff linting and formatting, CI on every push, and a written decision record for every significant change.</p></article>
+      <article class="card"><span class="tag">Honesty</span><h3>Old results are archived, not overwritten</h3><p>The original question file is archived unchanged and fingerprinted, and runs keep their recorded metadata; old and new scores are reported side by side. Validation questions that were looked at are called that, not a test set.</p></article>
+      <article class="card"><span class="tag">Engineering</span><h3>Tests and lint in CI</h3><p>362 fast tests plus integration tests, Ruff linting and formatting, a GitHub Actions workflow that runs them on every push, and a written decision record for every significant change.</p></article>
     </div>
   </div>
 </section>
@@ -205,8 +205,8 @@ ol.road li span,ul.lim li span{color:var(--soft);font-size:15.5px}
       <h2>What comes next</h2>
       <ol class="road">
         <li><b>Oracle experiments <span class="now">in progress</span></b><span>Give the model the correct passages to separate retrieval errors from model errors.</span></li>
-        <li><b>A sealed test set</b><span>New documents with sub-clauses, tables, dated amendments and an injection attempt, labelled with written definitions first.</span></li>
-        <li><b>Better answer checking</b><span>Exact checks for numbers, durations and negation next to the NLI model.</span></li>
+        <li><b>An independently held-out test set</b><span>New documents with sub-clauses, tables, dated amendments and an injection attempt, labelled with written definitions first and kept unseen during development and model selection.</span></li>
+        <li><b>More reliable answer verification</b><span>Exact checks for numbers, durations and negation next to the NLI model.</span></li>
         <li><b>Retrieval</b><span>Hybrid keyword and vector search, a re-ranker, versions chosen by effective date.</span></li>
         <li><b>Enterprise basics, then a service</b><span>PDF and Word ingestion, access control, audit log; then an API, a web interface and Docker.</span></li>
       </ol>
